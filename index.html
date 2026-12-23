@@ -43,3 +43,63 @@
         <div class="hud-item">
           <span class="hud-label">
             <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1010 10A10 10 0 0012 2zm1 11h-4V7h2v4h2v2z"/></svg>
+            TIME
+          </span>
+          <span id="hud-time" class="hud-value">0:00</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-bars">
+        <div class="bar-wrap">
+          <div class="bar-header">
+            <span class="hud-label">
+              <svg class="hud-icon accent-green" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+              HEALTH
+            </span>
+            <span id="hud-hp-text" class="hud-mini">3 / 3</span>
+          </div>
+          <div id="hud-hearts" class="hp-units" aria-label="Health units">
+            <span class="hp-unit active" data-unit="1"></span>
+            <span class="hp-unit active" data-unit="2"></span>
+            <span class="hp-unit active" data-unit="3"></span>
+          </div>
+        </div>
+
+        <div class="bar-wrap">
+          <div class="bar-header">
+            <span class="hud-label">
+              <svg class="hud-icon accent-cyan" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 17l6-5-6-5v10zm7 0l6-5-6-5v10zm7-10v10h2V7h-2z"/></svg>
+              DASH
+            </span>
+            <span id="hud-dash-text" class="hud-mini">READY</span>
+          </div>
+          <div class="bar-track">
+            <div id="hud-dash-bar" class="bar-fill dash-fill"></div>
+          </div>
+        </div>
+
+        <div class="bar-wrap">
+          <div class="bar-header">
+            <span class="hud-label">
+              <svg class="hud-icon accent-amber" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6L12 2z"/></svg>
+              OVERDRIVE [E]
+            </span>
+            <span id="hud-od-text" class="hud-mini">0%</span>
+          </div>
+          <div class="bar-track">
+            <div id="hud-od-bar" class="bar-fill od-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-group hud-actions">
+        <button id="btn-mute" class="icon-btn" type="button" title="Toggle Sound (M)">SFX: ON</button>
+        <button id="btn-pause" class="icon-btn" type="button" title="Pause (P)">PAUSE</button>
+      </div>
+    </header>
+
+    <!-- Responsive 2D Canvas Stage -->
+    <main id="stage">
+      <canvas id="game-canvas" width="1200" height="760"></canvas>
+
+      <!-- Start Screen / Main Menu Overlay -->
