@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>G0321: DASH ARENA</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game-shell">
+    <!-- Top HUD (dedicated bar above canvas so gameplay is never obscured) -->
+    <header id="hud" aria-label="Game HUD">
+      <div class="hud-group hud-stats">
+        <div class="hud-item">
+          <span class="hud-label">
+            <svg class="hud-icon accent-cyan" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2z"/></svg>
+            SCORE
+          </span>
+          <span id="hud-score" class="hud-value">0</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">
+            <svg class="hud-icon accent-amber" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm0 2h14v2H5v-2z"/></svg>
+            BEST
+          </span>
+          <span id="hud-best" class="hud-value accent-amber">0</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">
+            <svg class="hud-icon accent-amber" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+            COMBO
+          </span>
+          <span id="hud-combo" class="hud-value accent-amber">x1</span>
+          <div class="combo-track"><div id="hud-combo-bar" class="combo-fill"></div></div>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">
+            <svg class="hud-icon accent-cyan" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16zm0-12a4 4 0 100 8 4 4 0 000-8z"/></svg>
+            WAVE <span id="hud-wave" class="accent-cyan">1</span>
+          </span>
+          <span id="hud-enemies" class="hud-value accent-magenta">0 LEFT</span>
+        </div>
+        <div class="hud-item">
+          <span class="hud-label">
+            <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 1010 10A10 10 0 0012 2zm1 11h-4V7h2v4h2v2z"/></svg>
