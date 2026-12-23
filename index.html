@@ -103,3 +103,63 @@
       <canvas id="game-canvas" width="1200" height="760"></canvas>
 
       <!-- Start Screen / Main Menu Overlay -->
+      <section id="overlay-start" class="overlay menu-overlay active" aria-label="Main Menu">
+        <div class="menu-neon-bg" aria-hidden="true"></div>
+        <div class="panel menu-panel">
+          <div class="badge">2D TOP-DOWN ACTION SURVIVAL</div>
+          <h1 class="title">G0321: <span class="accent-cyan">DASH ARENA</span></h1>
+          <p class="subtitle">
+            Slice through hostile drones with kinetic dashes. Chain timed kills to refund dash energy and unleash Overdrive.
+          </p>
+
+          <div class="level-select-grid" aria-label="Level Selection">
+            <button id="btn-select-l1" class="level-card active" type="button">
+              <span class="level-tag">LEVEL 1 • UNLOCKED</span>
+              <strong>TRAINING ARENA</strong>
+              <span class="level-desc">5 slow drones • No time pressure</span>
+            </button>
+            <button id="btn-select-l2" class="level-card locked" type="button" disabled>
+              <span id="l2-status" class="level-tag">LEVEL 2 • LOCKED</span>
+              <strong>NEON GAUNTLET</strong>
+              <span class="level-desc">Moving barriers, rotators &amp; elites</span>
+            </button>
+          </div>
+
+          <div class="menu-actions">
+            <button id="btn-start" class="primary-btn play-btn" type="button">PLAY [ENTER]</button>
+            <div class="btn-row">
+              <button id="btn-how-to-play" class="secondary-btn" type="button">HOW TO PLAY</button>
+              <button id="btn-settings" class="secondary-btn" type="button">SETTINGS</button>
+              <button id="btn-menu-sound" class="secondary-btn" type="button">SOUND: ON</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- How to Play Overlay -->
+      <section id="overlay-howto" class="overlay" aria-label="How to Play">
+        <div class="panel">
+          <div class="badge">COMBAT MANUAL</div>
+          <h2 class="overlay-title">HOW TO PLAY</h2>
+          <p class="subtitle">Use directional dashes to eliminate enemies while avoiding direct contact.</p>
+
+          <div class="controls-grid">
+            <div class="control-card">
+              <kbd>W A S D</kbd> / <kbd>ARROWS</kbd>
+              <span>Smooth 8-Way Movement</span>
+            </div>
+            <div class="control-card">
+              <kbd>SPACE</kbd> / <kbd>SHIFT</kbd>
+              <span>Kinetic Dash (Invulnerable + Attack)</span>
+            </div>
+            <div class="control-card">
+              <kbd>E</kbd>
+              <span>Overdrive Shockwave (at 100%)</span>
+            </div>
+            <div class="control-card">
+              <kbd>P</kbd> / <kbd>ESC</kbd> &nbsp; <kbd>M</kbd>
+              <span>Pause Game &nbsp;/&nbsp; Mute SFX</span>
+            </div>
+          </div>
+
+          <div class="intro-box">
