@@ -2698,3 +2698,143 @@ class DashArenaGame {
       dart: 'INTERCEPTOR',
       golem: 'BLOCKER',
       sentinel: 'SENTINEL',
+    };
+    for (const s of this.spawns) {
+      const ratio = s.timer / s.maxTimer;
+      const color = CONFIG.COLORS[s.type.toUpperCase()] || '#ff2a85';
+      ctx.save();
+      ctx.globalAlpha = 1 - ratio * 0.4;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = s.isSpecial ? 2.5 : 2;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 10 + ratio * 24, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (s.isSpecial) {
+        // Rotating warning diamond + label before special enemy materializes
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate((1 - ratio) * Math.PI);
+        const d = 14 + ratio * 10;
+        ctx.beginPath();
+        ctx.moveTo(0, -d);
+        ctx.lineTo(d, 0);
+        ctx.lineTo(0, d);
+        ctx.lineTo(-d, 0);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = color;
+        ctx.fillText(`! ${specialLabels[s.type] || 'SPECIAL'} !`, s.x, s.y - 26);
+      }
+      ctx.restore();
+    }
+
+    // Shockwave rings
+    for (const r of this.rings) {
+      const alpha = Math.max(0, r.life / r.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Pickups
+    for (const pk of this.pickups) {
+      const scale = 1 + Math.sin(pk.pulse) * 0.16;
+      ctx.save();
+      ctx.translate(pk.x, pk.y);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = CONFIG.COLORS.PICKUP;
+      ctx.beginPath();
+      ctx.arc(0, 0, pk.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-1.5, -5, 3, 10);
+      ctx.fillRect(-5, -1.5, 10, 3);
+      ctx.restore();
+    }
+
+    // Projectiles with outer glow + bright core
+    for (const p of this.projectiles) {
+      ctx.fillStyle = 'rgba(255, 59, 92, 0.35)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius + 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = CONFIG.COLORS.PROJECTILE;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Enemy disappearance echoes
+    for (const d of this.deathEchoes) {
+      const ratio = d.life / d.maxLife;
+      const r = d.radius * (0.25 + ratio * 0.95);
+      ctx.save();
+      ctx.globalAlpha = ratio * 0.85;
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.angle + (1 - ratio) * 1.4);
+      ctx.strokeStyle = '#ffffff';
+      ctx.fillStyle = d.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Kinetic dash slash lines
+    if (this.slashLines.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (const s of this.slashLines) {
+        const ratio = s.life / s.maxLife;
+        const half = s.len * 0.5;
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(ratio * 0.9).toFixed(3)})`;
+        ctx.lineWidth = 4 * ratio;
+        ctx.beginPath();
+        ctx.moveTo(s.x - s.dx * half, s.y - s.dy * half);
+        ctx.lineTo(s.x + s.dx * half, s.y + s.dy * half);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Enemies & Player
+    for (const e of this.enemies) {
+      e.draw(ctx);
+    }
+    this.player.draw(ctx);
+
+    // Glowing particles
+    if (this.particles.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const pt of this.particles) {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Floating score / combo popups with pop animation
+    ctx.font = 'bold 14px Consolas, monospace';
