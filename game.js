@@ -228,3 +228,88 @@ const CollisionSystem = {
   circleCircle(ax, ay, ar, bx, by, br) {
     const dx = bx - ax;
     const dy = by - ay;
+    const distSq = dx * dx + dy * dy;
+    const minDist = ar + br;
+    if (distSq >= minDist * minDist) {
+      return null;
+    }
+    const dist = Math.sqrt(distSq) || 0.0001;
+    return {
+      nx: dx / dist,
+      ny: dy / dist,
+      overlap: minDist - dist,
+    };
+  },
+
+  segmentCircle(x1, y1, x2, y2, cx, cy, r) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    let t = 0;
+    if (lenSq > 0) {
+      t = ((cx - x1) * dx + (cy - y1) * dy) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+    }
+    const closestX = x1 + t * dx;
+    const closestY = y1 + t * dy;
+    const distSq = (cx - closestX) ** 2 + (cy - closestY) ** 2;
+    return distSq <= r * r;
+  },
+
+  resolveCircleSegment(entity, x1, y1, x2, y2, halfThick) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    let t = 0;
+    if (lenSq > 0) {
+      t = ((entity.x - x1) * dx + (entity.y - y1) * dy) / lenSq;
+      t = Math.max(0, Math.min(1, t));
+    }
+    const cx = x1 + t * dx;
+    const cy = y1 + t * dy;
+    const ex = entity.x - cx;
+    const ey = entity.y - cy;
+    const distSq = ex * ex + ey * ey;
+    const minDist = entity.radius + halfThick;
+    if (distSq >= minDist * minDist) return false;
+
+    const dist = Math.sqrt(distSq) || 0.0001;
+    const nx = ex / dist;
+    const ny = ey / dist;
+    const overlap = minDist - dist;
+    entity.x += nx * overlap;
+    entity.y += ny * overlap;
+
+    const vn = entity.vx * nx + entity.vy * ny;
+    if (vn < 0) {
+      entity.vx -= vn * nx;
+      entity.vy -= vn * ny;
+    }
+    return true;
+  },
+
+  clampToArena(entity, width, height, padding) {
+    const minX = padding + entity.radius;
+    const maxX = width - padding - entity.radius;
+    const minY = padding + entity.radius;
+    const maxY = height - padding - entity.radius;
+
+    let hitWall = false;
+    if (entity.x < minX) {
+      entity.x = minX;
+      if (entity.vx < 0) entity.vx = 0;
+      hitWall = true;
+    } else if (entity.x > maxX) {
+      entity.x = maxX;
+      if (entity.vx > 0) entity.vx = 0;
+      hitWall = true;
+    }
+
+    if (entity.y < minY) {
+      entity.y = minY;
+      if (entity.vy < 0) entity.vy = 0;
+      hitWall = true;
+    } else if (entity.y > maxY) {
+      entity.y = maxY;
+      if (entity.vy > 0) entity.vy = 0;
+      hitWall = true;
