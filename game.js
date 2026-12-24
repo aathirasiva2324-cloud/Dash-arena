@@ -313,3 +313,158 @@ const CollisionSystem = {
       entity.y = maxY;
       if (entity.vy > 0) entity.vy = 0;
       hitWall = true;
+    }
+    return hitWall;
+  },
+};
+
+/* ============================================================================
+   4. ENTITIES
+   ============================================================================ */
+class Player {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.prevX = x;
+    this.prevY = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.fx = 1;
+    this.fy = 0;
+    this.angle = 0;
+    this.animTime = 0;
+    this.radius = CONFIG.PLAYER.RADIUS;
+
+    this.hp = CONFIG.PLAYER.MAX_HP;
+    this.maxHp = CONFIG.PLAYER.MAX_HP;
+    this.dashCooldown = 0;
+    this.dashTimer = 0;
+    this.dashGraceTimer = 0;
+    this.dashBufferTimer = 0;
+    this.dashReadyFlash = 0;
+    this.invulnTimer = 0;
+    this.overdrive = 0;
+
+    this.dashDirX = 1;
+    this.dashDirY = 0;
+    this.dashHitIds = new Set();
+    this.dashKills = 0;
+    this.trail = [];
+    this.motionStreaks = [];
+  }
+
+  get isDashing() {
+    return this.dashTimer > 0;
+  }
+
+  get isInvulnerable() {
+    return this.dashTimer > 0 || this.dashGraceTimer > 0 || this.invulnTimer > 0;
+  }
+
+  queueDash() {
+    this.dashBufferTimer = CONFIG.PLAYER.DASH_BUFFER;
+  }
+
+  tryDash(moveVec) {
+    if (this.dashCooldown > 0 || this.isDashing) return false;
+
+    if (moveVec.x !== 0 || moveVec.y !== 0) {
+      this.dashDirX = moveVec.x;
+      this.dashDirY = moveVec.y;
+    } else {
+      this.dashDirX = this.fx;
+      this.dashDirY = this.fy;
+    }
+
+    this.fx = this.dashDirX;
+    this.fy = this.dashDirY;
+    this.angle = Math.atan2(this.fy, this.fx);
+    this.dashTimer = CONFIG.PLAYER.DASH_DURATION;
+    this.dashGraceTimer = CONFIG.PLAYER.DASH_DURATION + CONFIG.PLAYER.DASH_GRACE;
+    this.dashCooldown = CONFIG.PLAYER.DASH_COOLDOWN;
+    this.dashBufferTimer = 0;
+    this.dashHitIds.clear();
+    this.dashKills = 0;
+    this.spawnMotionStreaks(5);
+    return true;
+  }
+
+  spawnMotionStreaks(count) {
+    const px = -this.dashDirY;
+    const py = this.dashDirX;
+    for (let i = 0; i < count; i++) {
+      const lateral = (Math.random() - 0.5) * (this.radius * 2.1);
+      this.motionStreaks.push({
+        x: this.x + px * lateral,
+        y: this.y + py * lateral,
+        dx: this.dashDirX,
+        dy: this.dashDirY,
+        len: 28 + Math.random() * 34,
+        life: 0.16,
+        maxLife: 0.16,
+      });
+    }
+  }
+
+  refundDash() {
+    const wasOnCooldown = this.dashCooldown > 0;
+    const refund = CONFIG.PLAYER.DASH_COOLDOWN * CONFIG.PLAYER.DASH_REFUND_RATIO;
+    this.dashCooldown = Math.max(0, this.dashCooldown - refund);
+    if (wasOnCooldown && this.dashCooldown === 0) {
+      this.dashReadyFlash = 0.28;
+    }
+  }
+
+  update(dt, moveVec) {
+    this.prevX = this.x;
+    this.prevY = this.y;
+    this.animTime += dt;
+
+    if (this.dashBufferTimer > 0) {
+      this.dashBufferTimer = Math.max(0, this.dashBufferTimer - dt);
+    }
+    if (this.dashGraceTimer > 0) {
+      this.dashGraceTimer = Math.max(0, this.dashGraceTimer - dt);
+    }
+    if (this.dashReadyFlash > 0) {
+      this.dashReadyFlash = Math.max(0, this.dashReadyFlash - dt);
+    }
+
+    if (this.dashCooldown > 0) {
+      this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+      if (this.dashCooldown === 0) {
+        this.dashReadyFlash = 0.28;
+      }
+    }
+    if (this.invulnTimer > 0) {
+      this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+    }
+
+    if (this.isDashing) {
+      this.dashTimer = Math.max(0, this.dashTimer - dt);
+      this.vx = this.dashDirX * CONFIG.PLAYER.DASH_SPEED;
+      this.vy = this.dashDirY * CONFIG.PLAYER.DASH_SPEED;
+      this.trail.push({
+        x: this.x,
+        y: this.y,
+        angle: this.angle,
+        life: 0.24,
+        maxLife: 0.24,
+      });
+      this.spawnMotionStreaks(2);
+    } else {
+      if (moveVec.x !== 0 || moveVec.y !== 0) {
+        // Smooth acceleration toward input direction
+        this.vx += moveVec.x * CONFIG.PLAYER.ACCEL * dt;
+        this.vy += moveVec.y * CONFIG.PLAYER.ACCEL * dt;
+        this.fx = moveVec.x;
+        this.fy = moveVec.y;
+      } else {
+        // Smooth exponential deceleration when no directional key is held
+        const decelFactor = Math.exp(-CONFIG.PLAYER.FRICTION * dt);
+        this.vx *= decelFactor;
+        this.vy *= decelFactor;
+        if (Math.hypot(this.vx, this.vy) < 4) {
+          this.vx = 0;
+          this.vy = 0;
+        }
