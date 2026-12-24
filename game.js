@@ -468,3 +468,193 @@ class Player {
           this.vx = 0;
           this.vy = 0;
         }
+      }
+
+      // Apply light directional drag even while accelerating for tight cornering
+      const turnDrag = Math.exp(-3.2 * dt);
+      this.vx *= turnDrag;
+      this.vy *= turnDrag;
+
+      const speed = Math.hypot(this.vx, this.vy);
+      if (speed > CONFIG.PLAYER.SPEED) {
+        const scale = CONFIG.PLAYER.SPEED / speed;
+        this.vx *= scale;
+        this.vy *= scale;
+      }
+
+      // Smoothly rotate ship toward facing direction
+      const targetAngle = Math.atan2(this.fy, this.fx);
+      let diff = targetAngle - this.angle;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.angle += diff * Math.min(1, dt * 16);
+    }
+
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      this.trail[i].life -= dt;
+      if (this.trail[i].life <= 0) {
+        this.trail.splice(i, 1);
+      }
+    }
+
+    for (let i = this.motionStreaks.length - 1; i >= 0; i--) {
+      this.motionStreaks[i].life -= dt;
+      if (this.motionStreaks[i].life <= 0) {
+        this.motionStreaks.splice(i, 1);
+      }
+    }
+  }
+
+  draw(ctx) {
+    // Motion-blur speed streaks during & right after dash
+    if (this.motionStreaks.length > 0) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (const s of this.motionStreaks) {
+        const ratio = s.life / s.maxLife;
+        ctx.strokeStyle = `rgba(0, 240, 255, ${(ratio * 0.55).toFixed(3)})`;
+        ctx.lineWidth = 2.2 * ratio + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x - s.dx * s.len, s.y - s.dy * s.len);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Glowing dash ribbon & afterimages
+    if (this.trail.length > 1) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for (let i = 1; i < this.trail.length; i++) {
+        const a = this.trail[i - 1];
+        const b = this.trail[i];
+        const ratio = b.life / b.maxLife;
+        ctx.strokeStyle = `rgba(0, 240, 255, ${(ratio * 0.42).toFixed(3)})`;
+        ctx.lineWidth = this.radius * 1.15 * ratio;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    for (const ghost of this.trail) {
+      const alpha = (ghost.life / ghost.maxLife) * 0.5;
+      ctx.save();
+      ctx.translate(ghost.x, ghost.y);
+      ctx.rotate(ghost.angle);
+      ctx.fillStyle = `rgba(120, 248, 255, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(this.radius + 7, 0);
+      ctx.lineTo(-this.radius + 2, -this.radius * 0.85);
+      ctx.lineTo(-this.radius * 0.4, 0);
+      ctx.lineTo(-this.radius + 2, this.radius * 0.85);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // In-world dash cooldown arc & ready flash around player
+    if (this.dashCooldown > 0) {
+      const readyRatio = 1 - this.dashCooldown / CONFIG.PLAYER.DASH_COOLDOWN;
+      const arcR = this.radius + 11;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.18)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, arcR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, arcR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * readyRatio);
+      ctx.stroke();
+      ctx.restore();
+    } else if (this.dashReadyFlash > 0) {
+      const flashRatio = this.dashReadyFlash / 0.28;
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(flashRatio * 0.8).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius + 12 + (1 - flashRatio) * 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Blink when invulnerable from damage
+    if (this.invulnTimer > 0 && !this.isDashing && Math.floor(this.invulnTimer * 18) % 2 === 0) {
+      return;
+    }
+
+    const speed = Math.hypot(this.vx, this.vy);
+    const speedRatio = Math.min(1, speed / CONFIG.PLAYER.SPEED);
+    const idlePulse = Math.sin(this.animTime * 4.5);
+
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle);
+
+    // Subtle velocity stretch & wing sweep animation
+    const stretchX = this.isDashing ? 1.18 : 1 + speedRatio * 0.08;
+    const stretchY = this.isDashing ? 0.86 : 1 - speedRatio * 0.05;
+    ctx.scale(stretchX, stretchY);
+
+    // Animated twin-plume plasma thrusters when moving or dashing
+    if (speed > 20 || this.isDashing) {
+      const flicker = Math.sin(this.animTime * 48) * 3;
+      const flameLen = (this.isDashing ? 22 : 6 + speedRatio * 10) + flicker;
+      ctx.fillStyle = this.isDashing ? 'rgba(255, 255, 255, 0.92)' : 'rgba(0, 240, 255, 0.8)';
+
+      // Left & right twin thruster plumes
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(-this.radius * 0.48, side * 3);
+        ctx.lineTo(-this.radius - flameLen, side * 5.5);
+        ctx.lineTo(-this.radius * 0.48, side * 8);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Soft readability halo (breathes gently when idle)
+    const haloRadius = this.radius + 9 + idlePulse * 1.4;
+    ctx.fillStyle = this.isDashing ? 'rgba(0, 240, 255, 0.32)' : 'rgba(0, 240, 255, 0.14)';
+    ctx.beginPath();
+    ctx.arc(0, 0, haloRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer shield arc / ring
+    ctx.strokeStyle = this.isDashing ? '#ffffff' : 'rgba(0, 240, 255, 0.85)';
+    ctx.lineWidth = this.isDashing ? 3 : 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius + (this.isDashing ? 5 : 2.5 + idlePulse * 0.6), 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Kinetic dash nose cone when dashing
+    if (this.isDashing) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(4, 0, this.radius + 7, -Math.PI * 0.38, Math.PI * 0.38);
+      ctx.stroke();
+    }
+
+    // Main 2D Interceptor Hull
+    const wingSweep = speedRatio * 2.5;
+    ctx.fillStyle = this.isDashing ? '#ffffff' : CONFIG.COLORS.PLAYER;
+    ctx.strokeStyle = '#040812';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(this.radius + 7, 0);
+    ctx.lineTo(-this.radius + 2 - wingSweep, -this.radius * 0.88);
+    ctx.lineTo(-this.radius * 0.38, -this.radius * 0.32);
+    ctx.lineTo(-this.radius * 0.55, 0);
+    ctx.lineTo(-this.radius * 0.38, this.radius * 0.32);
