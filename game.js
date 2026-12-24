@@ -1058,3 +1058,203 @@ class DashArenaGame {
     this.unlockedLevel = this.loadUnlockedLevel();
     this.screenShakeEnabled = true;
     this.selectedLevel = 1;
+    this.pendingLevel = 1;
+    this.completedLevel = 1;
+    this.transitionTimer = 0;
+    this.ui.best.textContent = this.highScore.toLocaleString();
+
+    this.dpr = 1;
+    this.renderScale = 1;
+    this.offsetX = 0;
+    this.offsetY = 0;
+    this.visualTime = 0;
+    this.borderPulse = 0;
+    this.floorCanvas = this.createArenaFloorCache();
+    this.ambientMotes = this.createAmbientMotes(28);
+
+    this.resetRunState();
+    this.bindUI();
+    this.syncLevelSelectUI();
+    this.handleResize();
+
+    window.addEventListener('resize', () => this.handleResize());
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => this.handleResize()).observe(this.stage);
+    }
+
+    this.lastTime = performance.now();
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  loadHighScore() {
+    try {
+      return Number(localStorage.getItem(CONFIG.HIGH_SCORE_KEY)) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  saveHighScore(val) {
+    try {
+      localStorage.setItem(CONFIG.HIGH_SCORE_KEY, String(val));
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }
+
+  loadUnlockedLevel() {
+    try {
+      const saved = Number(localStorage.getItem(CONFIG.UNLOCKED_LEVEL_KEY));
+      return saved >= 2 ? 2 : 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  saveUnlockedLevel(levelNum) {
+    try {
+      localStorage.setItem(CONFIG.UNLOCKED_LEVEL_KEY, String(levelNum));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  syncLevelSelectUI() {
+    const l2Unlocked = this.unlockedLevel >= 2;
+    this.ui.btnSelectL2.disabled = !l2Unlocked;
+    this.ui.btnSelectL2.classList.toggle('locked', !l2Unlocked);
+    this.ui.l2Status.textContent = l2Unlocked ? 'LEVEL 2 • UNLOCKED' : 'LEVEL 2 • LOCKED';
+
+    if (!l2Unlocked && this.selectedLevel > 1) {
+      this.selectedLevel = 1;
+    }
+    this.ui.btnSelectL1.classList.toggle('active', this.selectedLevel === 1);
+    this.ui.btnSelectL2.classList.toggle('active', this.selectedLevel === 2);
+  }
+
+  selectLevel(levelNum) {
+    if (levelNum === 2 && this.unlockedLevel < 2) return;
+    this.selectedLevel = levelNum;
+    this.syncLevelSelectUI();
+  }
+
+  bindUI() {
+    this.ui.btnSelectL1.addEventListener('click', () => this.selectLevel(1));
+    this.ui.btnSelectL2.addEventListener('click', () => this.selectLevel(2));
+    document.getElementById('btn-start').addEventListener('click', () => this.showLevelIntro(this.selectedLevel, true));
+    document.getElementById('btn-how-to-play').addEventListener('click', () => {
+      this.state = 'howto';
+      this.syncOverlays();
+    });
+    document.getElementById('btn-howto-back').addEventListener('click', () => {
+      this.state = 'start';
+      this.syncOverlays();
+    });
+    document.getElementById('btn-settings').addEventListener('click', () => {
+      this.state = 'settings';
+      this.syncOverlays();
+    });
+    document.getElementById('btn-settings-back').addEventListener('click', () => {
+      this.state = 'start';
+      this.syncOverlays();
+    });
+    this.ui.btnMenuSound.addEventListener('click', () => this.toggleMute());
+    this.ui.btnSetSfx.addEventListener('click', () => this.toggleMute());
+    this.ui.btnSetShake.addEventListener('click', () => this.toggleScreenShake());
+    document.getElementById('btn-reset-progress').addEventListener('click', () => this.resetSavedProgress());
+    document.getElementById('btn-deploy').addEventListener('click', () => this.deployPendingLevel());
+    this.ui.btnNextLevel.addEventListener('click', () => this.advanceFromLevelComplete());
+    document.getElementById('btn-replay-level').addEventListener('click', () => this.showLevelIntro(this.completedLevel, true));
+    document.getElementById('btn-menu-lc').addEventListener('click', () => this.returnToMainMenu());
+    document.getElementById('btn-menu-pause').addEventListener('click', () => this.returnToMainMenu());
+    document.getElementById('btn-menu-go').addEventListener('click', () => this.returnToMainMenu());
+    document.getElementById('btn-resume').addEventListener('click', () => this.togglePause());
+    document.getElementById('btn-restart-pause').addEventListener('click', () => this.restartCurrentLevel());
+    document.getElementById('btn-restart').addEventListener('click', () => this.restartCurrentLevel());
+    this.ui.btnPause.addEventListener('click', () => this.togglePause());
+    this.ui.btnMute.addEventListener('click', () => this.toggleMute());
+  }
+
+  handleResize() {
+    const rect = this.stage.getBoundingClientRect();
+    const w = Math.max(320, rect.width);
+    const h = Math.max(240, rect.height);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    this.canvas.width = Math.floor(w * this.dpr);
+    this.canvas.height = Math.floor(h * this.dpr);
+
+    const scaleX = w / CONFIG.ARENA_WIDTH;
+    const scaleY = h / CONFIG.ARENA_HEIGHT;
+    this.renderScale = Math.min(scaleX, scaleY);
+    this.offsetX = (w - CONFIG.ARENA_WIDTH * this.renderScale) * 0.5;
+    this.offsetY = (h - CONFIG.ARENA_HEIGHT * this.renderScale) * 0.5;
+  }
+
+  resetRunState() {
+    this.player = new Player(CONFIG.ARENA_WIDTH * 0.5, CONFIG.ARENA_HEIGHT * 0.5);
+    this.enemies = [];
+    this.spawns = [];
+    this.projectiles = [];
+    this.pickups = [];
+    this.particles = [];
+    this.rings = [];
+    this.slashLines = [];
+    this.deathEchoes = [];
+    this.obstacles = [];
+    this.rotators = [];
+    this.tempWalls = [];
+    this.texts = [];
+
+    this.score = 0;
+    this.wave = 1;
+    this.combo = 1;
+    this.maxCombo = 1;
+    this.comboTimer = 0;
+    this.kills = 0;
+    this.elapsed = 0;
+    this.shake = 0;
+    this.hitStopTimer = 0;
+    this.damageFlashTimer = 0;
+    this.borderPulse = 0;
+    this.transitionTimer = 0;
+    this.waveBannerTimer = 0;
+    this.waveQueue = [];
+    this.spawnTimer = 0;
+    this.tutorialMoved = false;
+    this.tutorialDashed = false;
+  }
+
+  showLevelIntro(levelNum, resetRun = false) {
+    if (resetRun) {
+      this.resetRunState();
+    }
+    this.pendingLevel = levelNum;
+    const meta = CONFIG.LEVELS[levelNum] || {
+      badge: `WAVE ${levelNum} • ENDLESS`,
+      title: 'ENDLESS SURVIVAL',
+      subtitle: 'Maximum intensity arena survival.',
+      objective: `Clear Wave ${levelNum} Hostiles`,
+      hazards: 'All Hazards & Elite Enemies',
+      difficulty: 'EXTREME',
+    };
+
+    this.ui.introBadge.textContent = meta.badge;
+    this.ui.introTitle.textContent = meta.title;
+    this.ui.introSubtitle.textContent = meta.subtitle;
+    this.ui.introObjective.textContent = meta.objective;
+    this.ui.introHazards.textContent = meta.hazards;
+    this.ui.introDiff.textContent = meta.difficulty;
+
+    this.state = 'level_intro';
+    this.syncOverlays();
+  }
+
+  deployPendingLevel() {
+    this.state = 'playing';
+    this.transitionTimer = 0.55;
+    this.lastTime = performance.now();
+    this.ui.btnPause.textContent = 'PAUSE';
+    this.syncOverlays();
+    this.startWave(this.pendingLevel);
+    this.updateHUD();
