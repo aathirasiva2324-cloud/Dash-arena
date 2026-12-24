@@ -63,3 +63,83 @@ const CONFIG = {
     PLAYER_CORE: '#ffffff',
     DASH_TRAIL: 'rgba(0, 240, 255, 0.45)',
     DRONE: '#ff2a85',
+    DART: '#ffb800',
+    GOLEM: '#ff4757',
+    SENTINEL: '#a855f7',
+    PROJECTILE: '#ff3b5c',
+    PICKUP: '#00ff9d',
+  },
+};
+
+/* ============================================================================
+   1. INPUT HANDLER
+   ============================================================================ */
+class InputHandler {
+  constructor() {
+    this.down = new Set();
+    this.pressed = new Set();
+
+    const blockedKeys = new Set([
+      'Space',
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+    ]);
+
+    window.addEventListener('keydown', (e) => {
+      if (blockedKeys.has(e.code)) {
+        e.preventDefault();
+      }
+      if (!this.down.has(e.code)) {
+        this.pressed.add(e.code);
+      }
+      this.down.add(e.code);
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.down.delete(e.code);
+    });
+
+    window.addEventListener('blur', () => {
+      this.down.clear();
+      this.pressed.clear();
+    });
+  }
+
+  isDown(code) {
+    return this.down.has(code);
+  }
+
+  wasPressed(code) {
+    return this.pressed.has(code);
+  }
+
+  anyPressed(codes) {
+    for (const c of codes) {
+      if (this.pressed.has(c)) return true;
+    }
+    return false;
+  }
+
+  getMoveVector() {
+    let x = 0;
+    let y = 0;
+    if (this.isDown('KeyW') || this.isDown('ArrowUp')) y -= 1;
+    if (this.isDown('KeyS') || this.isDown('ArrowDown')) y += 1;
+    if (this.isDown('KeyA') || this.isDown('ArrowLeft')) x -= 1;
+    if (this.isDown('KeyD') || this.isDown('ArrowRight')) x += 1;
+
+    const len = Math.hypot(x, y);
+    if (len > 0) {
+      x /= len;
+      y /= len;
+    }
+    return { x, y };
+  }
+
+  endFrame() {
+    this.pressed.clear();
+  }
+}
+
