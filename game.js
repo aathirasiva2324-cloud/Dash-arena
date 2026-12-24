@@ -2328,3 +2328,213 @@ class DashArenaGame {
     c.lineWidth = 2;
     c.beginPath();
     for (let i = -h; i < w + h; i += 24) {
+      c.moveTo(i, 0);
+      c.lineTo(i + 18, 18);
+      c.moveTo(i, h);
+      c.lineTo(i + 18, h - 18);
+    }
+    c.stroke();
+
+    // Inner battlefield radial gradient
+    const bgGrad = c.createRadialGradient(cx, cy, 40, cx, cy, w * 0.62);
+    bgGrad.addColorStop(0, '#0d1629');
+    bgGrad.addColorStop(0.55, '#080e1c');
+    bgGrad.addColorStop(1, '#050811');
+    c.fillStyle = bgGrad;
+    c.fillRect(pad, pad, innerW, innerH);
+
+    // Fine 2D tech grid
+    c.strokeStyle = 'rgba(0, 240, 255, 0.05)';
+    c.lineWidth = 1;
+    c.beginPath();
+    for (let x = pad; x <= w - pad; x += CONFIG.GRID_SIZE) {
+      c.moveTo(x, pad);
+      c.lineTo(x, h - pad);
+    }
+    for (let y = pad; y <= h - pad; y += CONFIG.GRID_SIZE) {
+      c.moveTo(pad, y);
+      c.lineTo(w - pad, y);
+    }
+    c.stroke();
+
+    // Major sector crosshairs & conduits
+    c.strokeStyle = 'rgba(0, 240, 255, 0.13)';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(cx, pad);
+    c.lineTo(cx, h - pad);
+    c.moveTo(pad, cy);
+    c.lineTo(w - pad, cy);
+    // Diagonal corner conduits
+    c.moveTo(pad + 40, pad + 40);
+    c.lineTo(cx - 110, cy - 110);
+    c.moveTo(w - pad - 40, pad + 40);
+    c.lineTo(cx + 110, cy - 110);
+    c.moveTo(pad + 40, h - pad - 40);
+    c.lineTo(cx - 110, cy + 110);
+    c.moveTo(w - pad - 40, h - pad - 40);
+    c.lineTo(cx + 110, cy + 110);
+    c.stroke();
+
+    // Grid intersection nodes
+    c.fillStyle = 'rgba(0, 240, 255, 0.16)';
+    for (let x = pad + CONFIG.GRID_SIZE; x < w - pad; x += CONFIG.GRID_SIZE * 2) {
+      for (let y = pad + CONFIG.GRID_SIZE; y < h - pad; y += CONFIG.GRID_SIZE * 2) {
+        c.fillRect(x - 1.5, y - 1.5, 3, 3);
+      }
+    }
+
+    // Central reactor octagon & rings
+    c.strokeStyle = 'rgba(0, 240, 255, 0.16)';
+    c.lineWidth = 2;
+    c.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI / 4) * i + Math.PI / 8;
+      const rx = cx + Math.cos(a) * 145;
+      const ry = cy + Math.sin(a) * 145;
+      if (i === 0) c.moveTo(rx, ry);
+      else c.lineTo(rx, ry);
+    }
+    c.closePath();
+    c.stroke();
+
+    c.strokeStyle = 'rgba(255, 42, 133, 0.14)';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.arc(cx, cy, 92, 0, Math.PI * 2);
+    c.stroke();
+
+    // Corner sector brackets inside arena
+    const bLen = 44;
+    const bOff = pad + 14;
+    c.strokeStyle = 'rgba(0, 240, 255, 0.28)';
+    c.lineWidth = 2;
+    c.beginPath();
+    // Top-left
+    c.moveTo(bOff, bOff + bLen);
+    c.lineTo(bOff, bOff);
+    c.lineTo(bOff + bLen, bOff);
+    // Top-right
+    c.moveTo(w - bOff - bLen, bOff);
+    c.lineTo(w - bOff, bOff);
+    c.lineTo(w - bOff, bOff + bLen);
+    // Bottom-left
+    c.moveTo(bOff, h - bOff - bLen);
+    c.lineTo(bOff, h - bOff);
+    c.lineTo(bOff + bLen, h - bOff);
+    // Bottom-right
+    c.moveTo(w - bOff - bLen, h - bOff);
+    c.lineTo(w - bOff, h - bOff);
+    c.lineTo(w - bOff, h - bOff - bLen);
+    c.stroke();
+
+    return off;
+  }
+
+  renderArenaEnergy(ctx) {
+    const w = CONFIG.ARENA_WIDTH;
+    const h = CONFIG.ARENA_HEIGHT;
+    const pad = CONFIG.ARENA_PADDING;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const t = this.visualTime;
+
+    // Subtle rotating central reactor ring
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(t * 0.25);
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.16)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([18, 14]);
+    ctx.beginPath();
+    ctx.arc(0, 0, 118, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Traveling energy pulses along center axes
+    const pulseX = pad + ((t * 190) % (w - pad * 2));
+    const pulseY = pad + ((t * 140) % (h - pad * 2));
+    ctx.fillStyle = 'rgba(0, 240, 255, 0.35)';
+    ctx.beginPath();
+    ctx.arc(pulseX, cy, 3, 0, Math.PI * 2);
+    ctx.arc(w - pulseX, cy, 3, 0, Math.PI * 2);
+    ctx.arc(cx, pulseY, 3, 0, Math.PI * 2);
+    ctx.arc(cx, h - pulseY, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Ambient drifting energy motes
+    for (const m of this.ambientMotes) {
+      ctx.fillStyle = `rgba(0, 240, 255, ${m.alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  renderArenaBorders(ctx) {
+    const w = CONFIG.ARENA_WIDTH;
+    const h = CONFIG.ARENA_HEIGHT;
+    const pad = this.getArenaPadding();
+    const innerW = w - pad * 2;
+    const innerH = h - pad * 2;
+    const pulse = 0.55 + Math.sin(this.visualTime * 3.2) * 0.15 + this.borderPulse * 0.4;
+
+    // Shade locked-down outer zone in tighter Level 2+ arenas
+    if (pad > CONFIG.ARENA_PADDING) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 42, 85, 0.14)';
+      ctx.fillRect(0, 0, w, pad);
+      ctx.fillRect(0, h - pad, w, pad);
+      ctx.fillRect(0, pad, pad, innerH);
+      ctx.fillRect(w - pad, pad, pad, innerH);
+      ctx.restore();
+    }
+
+    // Outer neon glow halo
+    ctx.strokeStyle = `rgba(0, 240, 255, ${(0.18 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(pad, pad, innerW, innerH);
+
+    // Mid neon glow
+    ctx.strokeStyle = `rgba(0, 240, 255, ${(0.42 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(pad, pad, innerW, innerH);
+
+    // Crisp inner boundary line
+    ctx.strokeStyle = this.borderPulse > 0.4 ? '#ffffff' : CONFIG.COLORS.BORDER;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(pad, pad, innerW, innerH);
+
+    // Corner energy pylons
+    const corners = [
+      [pad, pad],
+      [w - pad, pad],
+      [pad, h - pad],
+      [w - pad, h - pad],
+    ];
+    for (const [px, py] of corners) {
+      ctx.fillStyle = `rgba(0, 240, 255, ${(0.35 * pulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, 10, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  render() {
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#04070d';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+    const shakeActive = this.screenShakeEnabled && this.shake > 0;
+    const shakeX = shakeActive ? (Math.random() - 0.5) * this.shake : 0;
+    const shakeY = shakeActive ? (Math.random() - 0.5) * this.shake : 0;
+
+    ctx.setTransform(
+      this.dpr * this.renderScale,
+      0,
