@@ -1908,3 +1908,213 @@ class DashArenaGame {
         this.showLevelIntro(this.selectedLevel, true);
       }
       return;
+    }
+
+    if (this.input.anyPressed(['KeyP', 'Escape'])) {
+      this.togglePause();
+      return;
+    }
+
+    if (this.state !== 'playing') return;
+
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      return;
+    }
+
+    if (this.wave > 1) {
+      this.elapsed += dt;
+    }
+    if (this.transitionTimer > 0) this.transitionTimer = Math.max(0, this.transitionTimer - dt);
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 36);
+    if (this.damageFlashTimer > 0) this.damageFlashTimer = Math.max(0, this.damageFlashTimer - dt);
+    if (this.waveBannerTimer > 0) this.waveBannerTimer -= dt;
+
+    // No combo time pressure during Level 1 training
+    if (this.wave > 1 && this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) {
+        if (this.combo > 1) {
+          this.spawnText(this.player.x, this.player.y - 22, 'COMBO LOST', '#8b9bb4', 0.95);
+        }
+        this.combo = 1;
+        this.comboTimer = 0;
+      }
+    }
+
+    // Player movement & actions
+    const moveVec = this.input.getMoveVector();
+    if (moveVec.x !== 0 || moveVec.y !== 0) {
+      this.tutorialMoved = true;
+    }
+    if (this.input.anyPressed(['Space', 'ShiftLeft', 'ShiftRight'])) {
+      this.player.queueDash();
+    }
+    if (this.player.dashBufferTimer > 0 && this.player.tryDash(moveVec)) {
+      this.tutorialDashed = true;
+      this.sfx.dash();
+      this.borderPulse = Math.max(this.borderPulse, 0.35);
+      this.spawnRing(this.player.x, this.player.y, 46, '#00f0ff', 0.22);
+      this.spawnParticles(this.player.x, this.player.y, '#00f0ff', 8, 170);
+    }
+    if (this.input.wasPressed('KeyE')) {
+      this.triggerOverdrive();
+    }
+
+    this.player.update(dt, moveVec);
+    const activePad = this.getArenaPadding();
+    const hitBoundary = CollisionSystem.clampToArena(
+      this.player,
+      CONFIG.ARENA_WIDTH,
+      CONFIG.ARENA_HEIGHT,
+      activePad
+    );
+    if (hitBoundary && this.player.isDashing) {
+      this.borderPulse = Math.max(this.borderPulse, 0.5);
+    }
+
+    // Update moving obstacles & rotating blockers
+    for (const ob of this.obstacles) {
+      const offset = Math.sin(this.elapsed * ob.speed + ob.phase) * ob.range;
+      if (ob.axis === 'y') {
+        const cy = ob.baseY + offset;
+        ob.x1 = ob.baseX;
+        ob.y1 = cy - ob.halfLen;
+        ob.x2 = ob.baseX;
+        ob.y2 = cy + ob.halfLen;
+      } else {
+        const cx = ob.baseX + offset;
+        ob.x1 = cx - ob.halfLen;
+        ob.y1 = ob.baseY;
+        ob.x2 = cx + ob.halfLen;
+        ob.y2 = ob.baseY;
+      }
+      if (!this.player.isDashing) {
+        CollisionSystem.resolveCircleSegment(this.player, ob.x1, ob.y1, ob.x2, ob.y2, ob.halfThick);
+      }
+    }
+
+    for (const rot of this.rotators) {
+      rot.angle += rot.angVel * dt;
+      if (!this.player.isDashing) {
+        for (let a = 0; a < rot.arms; a++) {
+          const theta = rot.angle + (Math.PI * 2 * a) / rot.arms;
+          const x2 = rot.x + Math.cos(theta) * rot.armLen;
+          const y2 = rot.y + Math.sin(theta) * rot.armLen;
+          CollisionSystem.resolveCircleSegment(this.player, rot.x, rot.y, x2, y2, rot.halfThick);
+        }
+      }
+    }
+
+    // Temporary blocking walls cycle (warning -> active -> cooldown)
+    for (const tw of this.tempWalls) {
+      const total = tw.warnDur + tw.activeDur + tw.coolDur;
+      tw.cycleTimer = (tw.cycleTimer + dt) % total;
+      const isActive = tw.cycleTimer >= tw.warnDur && tw.cycleTimer < tw.warnDur + tw.activeDur;
+      tw.isWarning = tw.cycleTimer < tw.warnDur;
+      tw.isActive = isActive;
+      if (isActive && !this.player.isDashing) {
+        CollisionSystem.resolveCircleSegment(this.player, tw.x1, tw.y1, tw.x2, tw.y2, tw.halfThick);
+      }
+    }
+
+    // Wave spawner with overcrowding cap & progress-based pacing
+    if (this.waveQueue.length > 0) {
+      this.spawnTimer -= dt;
+      const maxActive = this.getMaxActiveEnemies();
+      const activeCount = this.enemies.length + this.spawns.length;
+      if (this.spawnTimer <= 0 && activeCount < maxActive) {
+        const slots = maxActive - activeCount;
+        const batch = Math.min(slots, this.wave >= 2 ? 2 : 1);
+        for (let i = 0; i < batch && this.waveQueue.length > 0; i++) {
+          this.queueEnemySpawn(this.waveQueue.pop());
+        }
+        const progressFactor = Math.min(0.18, this.kills * 0.004);
+        this.spawnTimer =
+          this.wave === 1
+            ? 0.65
+            : Math.max(0.28, 0.74 - this.wave * 0.05 - progressFactor);
+      }
+    } else if (this.spawns.length === 0 && this.enemies.length === 0) {
+      this.sfx.waveClear();
+      this.borderPulse = 0.85;
+      this.spawnRing(this.player.x, this.player.y, 160, '#00ff9d', 0.45);
+      if (this.wave === 1 || this.wave === 2) {
+        this.completeLevel(this.wave);
+      } else {
+        this.spawnText(this.player.x, this.player.y - 26, `WAVE ${this.wave} CLEARED!`, '#00ff9d', 1.25);
+        this.startWave(this.wave + 1);
+      }
+    }
+
+    // Process spawn telegraphs
+    for (let i = this.spawns.length - 1; i >= 0; i--) {
+      const s = this.spawns[i];
+      s.timer -= dt;
+      if (s.timer <= 0) {
+        this.enemies.push(new Enemy(s.type, s.x, s.y, this.wave));
+        this.spawnRing(s.x, s.y, 32, '#ff2a85', 0.2);
+        this.spawns.splice(i, 1);
+      }
+    }
+
+    // Update enemies & check player collisions
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      e.update(dt, this.player, this);
+      CollisionSystem.clampToArena(
+        e,
+        CONFIG.ARENA_WIDTH,
+        CONFIG.ARENA_HEIGHT,
+        activePad
+      );
+
+      for (const ob of this.obstacles) {
+        CollisionSystem.resolveCircleSegment(e, ob.x1, ob.y1, ob.x2, ob.y2, ob.halfThick);
+      }
+      for (const rot of this.rotators) {
+        for (let a = 0; a < rot.arms; a++) {
+          const theta = rot.angle + (Math.PI * 2 * a) / rot.arms;
+          const x2 = rot.x + Math.cos(theta) * rot.armLen;
+          const y2 = rot.y + Math.sin(theta) * rot.armLen;
+          CollisionSystem.resolveCircleSegment(e, rot.x, rot.y, x2, y2, rot.halfThick);
+        }
+      }
+      for (const tw of this.tempWalls) {
+        if (tw.isActive) {
+          CollisionSystem.resolveCircleSegment(e, tw.x1, tw.y1, tw.x2, tw.y2, tw.halfThick);
+        }
+      }
+
+      // Swept collision during dash so fast dashes never tunnel
+      const hitDuringDash =
+        this.player.isDashing &&
+        !this.player.dashHitIds.has(e.id) &&
+        CollisionSystem.segmentCircle(
+          this.player.prevX,
+          this.player.prevY,
+          this.player.x,
+          this.player.y,
+          e.x,
+          e.y,
+          this.player.radius + e.radius + 4
+        );
+
+      if (hitDuringDash) {
+        this.player.dashHitIds.add(e.id);
+        e.hp -= CONFIG.PLAYER.DASH_DAMAGE;
+        if (e.hp <= 0) {
+          this.destroyEnemy(i);
+          continue;
+        } else {
+          e.hitFlash = 0.14;
+          e.x += this.player.dashDirX * 22;
+          e.y += this.player.dashDirY * 22;
+          this.sfx.armorHit();
+          this.spawnParticles(e.x, e.y, '#ffffff', 8, 180);
+          this.spawnText(e.x, e.y - 14, 'ARMOR HIT', '#ffb800');
+        }
+      } else {
+        const col = CollisionSystem.circleCircle(
+          this.player.x,
+          this.player.y,
