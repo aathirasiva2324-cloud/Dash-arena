@@ -878,3 +878,183 @@ class Enemy {
     ctx.fillStyle = fill;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.5;
+
+    if (this.type === 'drone') {
+      const wingBreath = 1 + pulse * 0.08;
+      ctx.beginPath();
+      ctx.moveTo(this.radius + 3, 0);
+      ctx.lineTo(0, -this.radius * 0.85 * wingBreath);
+      ctx.lineTo(-this.radius, 0);
+      ctx.lineTo(0, this.radius * 0.85 * wingBreath);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner core eye
+      ctx.fillStyle = '#080c16';
+      ctx.beginPath();
+      ctx.arc(2, 0, 4 + pulse * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (this.type === 'dart') {
+      // Thruster flicker during intercept/lunge
+      const flame = this.state === 'lunge' ? 14 : 5 + pulse * 2;
+      if (this.state !== 'telegraph') {
+        ctx.fillStyle = 'rgba(255, 220, 120, 0.85)';
+        ctx.beginPath();
+        ctx.moveTo(-this.radius * 0.4, -3);
+        ctx.lineTo(-this.radius - flame, 0);
+        ctx.lineTo(-this.radius * 0.4, 3);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(this.radius + 6, 0);
+      ctx.lineTo(-this.radius, -this.radius * 0.78);
+      ctx.lineTo(-this.radius * 0.35, 0);
+      ctx.lineTo(-this.radius, this.radius * 0.78);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (this.type === 'golem') {
+      // Slowly rotating outer armor ring
+      ctx.save();
+      ctx.rotate(this.animTime * 0.6);
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        const px = Math.cos(a) * this.radius;
+        const py = Math.sin(a) * this.radius;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner hexagonal plate
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        const px = Math.cos(a) * (this.radius * 0.62);
+        const py = Math.sin(a) * (this.radius * 0.62);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+
+      // Armor pip indicators (stay upright)
+      ctx.rotate(-this.angle);
+      for (let i = 0; i < this.maxHp; i++) {
+        ctx.fillStyle = i < this.hp ? '#ffffff' : 'rgba(0,0,0,0.55)';
+        ctx.fillRect(-10 + i * 8, -3, 5, 6);
+      }
+    } else if (this.type === 'sentinel') {
+      // Charge glow right before firing
+      if (this.fireTimer < 0.35) {
+        ctx.strokeStyle = 'rgba(255, 59, 92, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius + 5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Emitter prongs
+      ctx.fillStyle = '#e9d5ff';
+      ctx.fillRect(this.radius - 3, -3, 6, 6);
+
+      ctx.fillStyle = '#080c16';
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius * 0.46, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#d8b4fe';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3 + pulse * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
+/* ============================================================================
+   5. MAIN GAME ENGINE
+   ============================================================================ */
+class DashArenaGame {
+  constructor() {
+    this.canvas = document.getElementById('game-canvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.stage = document.getElementById('stage');
+
+    this.input = new InputHandler();
+    this.sfx = new SoundFX();
+
+    // UI elements
+    this.ui = {
+      score: document.getElementById('hud-score'),
+      combo: document.getElementById('hud-combo'),
+      comboBar: document.getElementById('hud-combo-bar'),
+      wave: document.getElementById('hud-wave'),
+      enemies: document.getElementById('hud-enemies'),
+      time: document.getElementById('hud-time'),
+      best: document.getElementById('hud-best'),
+      hpText: document.getElementById('hud-hp-text'),
+      hpUnits: Array.from(document.querySelectorAll('#hud-hearts .hp-unit')),
+      dashText: document.getElementById('hud-dash-text'),
+      dashBar: document.getElementById('hud-dash-bar'),
+      odText: document.getElementById('hud-od-text'),
+      odBar: document.getElementById('hud-od-bar'),
+      btnMute: document.getElementById('btn-mute'),
+      btnMenuSound: document.getElementById('btn-menu-sound'),
+      btnSetSfx: document.getElementById('btn-set-sfx'),
+      btnSetShake: document.getElementById('btn-set-shake'),
+      btnPause: document.getElementById('btn-pause'),
+      overlayStart: document.getElementById('overlay-start'),
+      overlayHowto: document.getElementById('overlay-howto'),
+      overlaySettings: document.getElementById('overlay-settings'),
+      overlayLevelIntro: document.getElementById('overlay-level-intro'),
+      overlayLevelComplete: document.getElementById('overlay-level-complete'),
+      overlayPause: document.getElementById('overlay-pause'),
+      overlayGameOver: document.getElementById('overlay-gameover'),
+      btnSelectL1: document.getElementById('btn-select-l1'),
+      btnSelectL2: document.getElementById('btn-select-l2'),
+      l2Status: document.getElementById('l2-status'),
+      introBadge: document.getElementById('intro-badge'),
+      introTitle: document.getElementById('intro-title'),
+      introSubtitle: document.getElementById('intro-subtitle'),
+      introObjective: document.getElementById('intro-objective'),
+      introHazards: document.getElementById('intro-hazards'),
+      introDiff: document.getElementById('intro-diff'),
+      lcBadge: document.getElementById('lc-badge'),
+      lcTitle: document.getElementById('lc-title'),
+      lcSubtitle: document.getElementById('lc-subtitle'),
+      lcScore: document.getElementById('lc-score'),
+      lcTime: document.getElementById('lc-time'),
+      lcCombo: document.getElementById('lc-combo'),
+      lcKills: document.getElementById('lc-kills'),
+      btnNextLevel: document.getElementById('btn-next-level'),
+      goScore: document.getElementById('go-score'),
+      goBest: document.getElementById('go-best'),
+      goWave: document.getElementById('go-wave'),
+      goCombo: document.getElementById('go-combo'),
+      goKills: document.getElementById('go-kills'),
+      goTime: document.getElementById('go-time'),
+    };
+
+    this.state = 'start'; // 'start' | 'howto' | 'settings' | 'level_intro' | 'playing' | 'level_complete' | 'paused' | 'gameover'
+    this.highScore = this.loadHighScore();
+    this.unlockedLevel = this.loadUnlockedLevel();
+    this.screenShakeEnabled = true;
+    this.selectedLevel = 1;
