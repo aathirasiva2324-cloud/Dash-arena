@@ -238,3 +238,63 @@
         </div>
       </section>
 
+      <!-- Level Completion Overlay -->
+      <section id="overlay-level-complete" class="overlay" aria-label="Level Complete">
+        <div class="panel victory-panel">
+          <div id="lc-badge" class="badge success">LEVEL 1 CLEARED</div>
+          <h2 id="lc-title" class="overlay-title">TRAINING COMPLETE</h2>
+          <p id="lc-subtitle" class="subtitle">Level 2: Neon Gauntlet is now unlocked!</p>
+
+          <div class="stats-grid four">
+            <div class="stat-box">
+              <span class="hud-label">SCORE</span>
+              <span id="lc-score" class="stat-num accent-cyan">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="hud-label">SURVIVAL TIME</span>
+              <span id="lc-time" class="stat-num">0:00</span>
+            </div>
+            <div class="stat-box">
+              <span class="hud-label">HIGHEST COMBO</span>
+              <span id="lc-combo" class="stat-num accent-amber">x1</span>
+            </div>
+            <div class="stat-box">
+              <span class="hud-label">ELIMINATIONS</span>
+              <span id="lc-kills" class="stat-num">0</span>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="btn-next-level" class="primary-btn" type="button">NEXT: LEVEL 2 [ENTER]</button>
+            <button id="btn-replay-level" class="secondary-btn" type="button">REPLAY</button>
+            <button id="btn-menu-lc" class="secondary-btn" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="overlay-pause" class="overlay" aria-label="Pause Menu">
+        <div class="panel compact">
+          <h2 class="overlay-title">SYSTEM PAUSED</h2>
+          <p class="subtitle">Press <kbd>P</kbd> or <kbd>ESC</kbd> to resume combat.</p>
+          <div class="btn-row">
+            <button id="btn-resume" class="primary-btn" type="button">RESUME</button>
+            <button id="btn-restart-pause" class="secondary-btn" type="button">RESTART</button>
+            <button id="btn-menu-pause" class="secondary-btn" type="button">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="overlay-gameover" class="overlay" aria-label="Game Over Screen">
+        <div class="panel defeat-panel">
+          <div class="badge danger">CORE INTEGRITY LOST</div>
+          <h2 class="overlay-title">ARENA TERMINATED</h2>
+
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="hud-label">FINAL SCORE</span>
+              <span id="go-score" class="stat-num accent-cyan">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="hud-label">HIGH SCORE</span>
