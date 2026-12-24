@@ -188,3 +188,103 @@ body {
   height: 100%;
   width: 100%;
   border-radius: 999px;
+  transition: width 0.08s linear;
+}
+
+.hp-units {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  height: 10px;
+}
+
+.hp-unit {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+}
+
+.hp-unit.active {
+  background: linear-gradient(90deg, #00d27a, var(--green));
+  border-color: rgba(0, 255, 157, 0.7);
+  box-shadow: 0 0 10px rgba(0, 255, 157, 0.55);
+}
+
+.hp-unit.low.active {
+  background: linear-gradient(90deg, #ff1e42, var(--danger));
+  border-color: rgba(255, 59, 92, 0.85);
+  box-shadow: 0 0 12px rgba(255, 59, 92, 0.75);
+  animation: hpPulseLow 0.85s ease-in-out infinite;
+}
+
+.hp-unit.damaged {
+  animation: hpUnitBreak 0.35s ease;
+}
+
+@keyframes hpPulseLow {
+  0%, 100% { opacity: 1; transform: scaleY(1); }
+  50% { opacity: 0.65; transform: scaleY(1.15); }
+}
+
+@keyframes hpUnitBreak {
+  0% { transform: scale(1.25); background: var(--danger); }
+  45% { transform: translateX(-2px) scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+.dash-fill {
+  background: linear-gradient(90deg, #008cff, var(--cyan));
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.45);
+}
+
+.od-fill {
+  width: 0%;
+  background: linear-gradient(90deg, #ff7b00, var(--amber));
+  box-shadow: 0 0 8px rgba(255, 184, 0, 0.5);
+}
+
+.od-fill.ready {
+  background: linear-gradient(90deg, var(--magenta), var(--amber));
+  box-shadow: 0 0 12px rgba(255, 42, 133, 0.8);
+}
+
+/* Buttons */
+.hud-actions {
+  gap: 10px;
+}
+
+.icon-btn {
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 240, 255, 0.3);
+  background: rgba(0, 240, 255, 0.08);
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+
+.icon-btn:hover {
+  background: rgba(0, 240, 255, 0.18);
+  border-color: var(--cyan);
+}
+
+.icon-btn:active {
+  transform: scale(0.96);
+}
+
+.icon-btn.muted {
+  border-color: rgba(255, 59, 92, 0.45);
+  background: rgba(255, 59, 92, 0.12);
+  color: var(--text-muted);
+}
+
+/* Stage & Canvas */
+#stage {
+  position: relative;
