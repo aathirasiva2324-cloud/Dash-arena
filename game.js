@@ -1488,3 +1488,223 @@ class DashArenaGame {
       armLen: 112,
       halfThick: 8,
       arms: waveNum >= 3 ? 4 : 2,
+    });
+
+    // Temporary blocking walls with predictable warning -> active -> cooldown cycle
+    this.tempWalls.push(
+      {
+        x1: 430,
+        y1: cy - 95,
+        x2: 430,
+        y2: cy + 95,
+        halfThick: 9,
+        cycleTimer: 2.0,
+        warnDur: 1.6,
+        activeDur: 3.4,
+        coolDur: 2.6,
+      },
+      {
+        x1: CONFIG.ARENA_WIDTH - 430,
+        y1: cy - 95,
+        x2: CONFIG.ARENA_WIDTH - 430,
+        y2: cy + 95,
+        halfThick: 9,
+        cycleTimer: 2.0,
+        warnDur: 1.6,
+        activeDur: 3.4,
+        coolDur: 2.6,
+      }
+    );
+  }
+
+  startWave(waveNum) {
+    this.wave = waveNum;
+    this.waveBannerTimer = 2.0;
+    this.waveQueue = [];
+    this.setupArenaHazards(waveNum);
+
+    if (waveNum === 1) {
+      // Level 1: Beginner-friendly training arena with 5 slow drones
+      this.waveQueue = ['drone', 'drone', 'drone', 'drone', 'drone'];
+      this.spawnTimer = 0.2;
+      return;
+    }
+
+    const total = 7 + waveNum * 3;
+    for (let i = 0; i < total; i++) {
+      const roll = Math.random();
+      let type = 'drone';
+      if (i === 2) type = 'dart';
+      else if (i === 4) type = 'golem';
+      else if (roll > 0.68) type = 'dart';
+      if (roll > 0.82) type = 'sentinel';
+      if (waveNum >= 3 && roll > 0.9) type = 'golem';
+      this.waveQueue.push(type);
+    }
+
+    this.spawnTimer = 0.2;
+  }
+
+  getMaxActiveEnemies() {
+    if (this.wave <= 1) return 5;
+    return 7 + Math.min(8, (this.wave - 1) * 2);
+  }
+
+  queueEnemySpawn(type) {
+    const pad = this.getArenaPadding() + 34;
+    let bestX = pad;
+    let bestY = pad;
+    let bestScore = -1;
+
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const x = pad + Math.random() * (CONFIG.ARENA_WIDTH - pad * 2);
+      const y = pad + Math.random() * (CONFIG.ARENA_HEIGHT - pad * 2);
+      const playerDist = Math.hypot(x - this.player.x, y - this.player.y);
+      if (playerDist < 210) continue;
+
+      const clearOfRotator = this.rotators.length === 0 || Math.hypot(x - 600, y - 380) > 135;
+      const clearOfObstacles = this.obstacles.every((ob) => Math.abs(x - ob.baseX) > 36);
+      if (!clearOfRotator || !clearOfObstacles) continue;
+
+      let minEntityDist = Infinity;
+      for (const e of this.enemies) {
+        minEntityDist = Math.min(minEntityDist, Math.hypot(x - e.x, y - e.y));
+      }
+      for (const s of this.spawns) {
+        minEntityDist = Math.min(minEntityDist, Math.hypot(x - s.x, y - s.y));
+      }
+
+      const candidateScore = Math.min(playerDist, 320) + Math.min(minEntityDist, 120);
+      if (candidateScore > bestScore) {
+        bestScore = candidateScore;
+        bestX = x;
+        bestY = y;
+      }
+      if (minEntityDist > 64 && playerDist > 240) break;
+    }
+
+    // Fallback: if all random samples were near player, pick farthest corner
+    if (bestScore < 0) {
+      const corners = [
+        [pad, pad],
+        [CONFIG.ARENA_WIDTH - pad, pad],
+        [pad, CONFIG.ARENA_HEIGHT - pad],
+        [CONFIG.ARENA_WIDTH - pad, CONFIG.ARENA_HEIGHT - pad],
+      ];
+      let maxD = -1;
+      for (const [cx, cy] of corners) {
+        const d = Math.hypot(cx - this.player.x, cy - this.player.y);
+        if (d > maxD) {
+          maxD = d;
+          bestX = cx;
+          bestY = cy;
+        }
+      }
+    }
+
+    const isSpecial = type !== 'drone';
+    const warnTime = isSpecial ? 1.05 : 0.7;
+    this.spawns.push({
+      type,
+      isSpecial,
+      x: bestX,
+      y: bestY,
+      timer: warnTime,
+      maxTimer: warnTime,
+    });
+  }
+
+  spawnProjectile(x, y, vx, vy) {
+    this.projectiles.push({ x, y, vx, vy, radius: 6 });
+  }
+
+  spawnParticles(x, y, color, count = 14, speed = 240) {
+    const maxParticles = 220;
+    for (let i = 0; i < count; i++) {
+      if (this.particles.length >= maxParticles) {
+        this.particles.shift();
+      }
+      const a = Math.random() * Math.PI * 2;
+      const s = (0.3 + Math.random() * 0.7) * speed;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        radius: 2 + Math.random() * 3,
+        color,
+        life: 0.25 + Math.random() * 0.25,
+        maxLife: 0.5,
+      });
+    }
+  }
+
+  spawnRing(x, y, maxRadius, color, duration = 0.35) {
+    this.rings.push({
+      x,
+      y,
+      radius: 10,
+      maxRadius,
+      color,
+      life: duration,
+      maxLife: duration,
+    });
+  }
+
+  spawnText(x, y, text, color = '#ffffff', scale = 1) {
+    this.texts.push({
+      x,
+      y,
+      text,
+      color,
+      scale,
+      life: 0.85,
+      maxLife: 0.85,
+    });
+  }
+
+  triggerOverdrive() {
+    if (this.player.overdrive < 100) return;
+
+    this.player.overdrive = 0;
+    this.sfx.overdrive();
+    this.shake = Math.max(this.shake, 14);
+    this.borderPulse = 1.0;
+    this.spawnRing(this.player.x, this.player.y, CONFIG.PLAYER.OVERDRIVE_RADIUS, '#ffb800', 0.45);
+    this.spawnRing(this.player.x, this.player.y, CONFIG.PLAYER.OVERDRIVE_RADIUS * 0.7, '#00f0ff', 0.35);
+
+    const rSq = CONFIG.PLAYER.OVERDRIVE_RADIUS ** 2;
+
+    // Clear nearby projectiles
+    this.projectiles = this.projectiles.filter((p) => {
+      const dSq = (p.x - this.player.x) ** 2 + (p.y - this.player.y) ** 2;
+      if (dSq <= rSq) {
+        this.spawnParticles(p.x, p.y, CONFIG.COLORS.PROJECTILE, 5, 120);
+        return false;
+      }
+      return true;
+    });
+
+    // Shatter nearby enemies
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      const dSq = (e.x - this.player.x) ** 2 + (e.y - this.player.y) ** 2;
+      if (dSq <= rSq) {
+        this.destroyEnemy(i, true);
+      }
+    }
+  }
+
+  destroyEnemy(index, fromOverdrive = false) {
+    const e = this.enemies[index];
+    this.enemies.splice(index, 1);
+
+    this.kills += 1;
+    this.comboTimer = CONFIG.COMBO.DURATION;
+    const points = e.score * this.combo;
+    this.score += points;
+
+    const prevCombo = this.combo;
+    this.combo = Math.min(CONFIG.COMBO.MAX_MULTIPLIER, this.combo + 1);
+    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+
