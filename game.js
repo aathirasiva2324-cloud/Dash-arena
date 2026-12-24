@@ -2118,3 +2118,213 @@ class DashArenaGame {
         const col = CollisionSystem.circleCircle(
           this.player.x,
           this.player.y,
+          this.player.radius,
+          e.x,
+          e.y,
+          e.radius
+        );
+        if (col && !this.player.isDashing) {
+          if (e.type === 'golem') {
+            // Slower heavy blocker physically obstructs player movement
+            this.player.x -= col.nx * col.overlap;
+            this.player.y -= col.ny * col.overlap;
+          }
+          this.damagePlayer(e.damage, e.x, e.y);
+        }
+      }
+    }
+
+    // Mass-weighted enemy-to-enemy separation (golems hold ground)
+    for (let i = 0; i < this.enemies.length; i++) {
+      for (let j = i + 1; j < this.enemies.length; j++) {
+        const a = this.enemies[i];
+        const b = this.enemies[j];
+        const col = CollisionSystem.circleCircle(a.x, a.y, a.radius, b.x, b.y, b.radius);
+        if (col) {
+          const totalMass = a.mass + b.mass;
+          const aShare = b.mass / totalMass;
+          const bShare = a.mass / totalMass;
+          a.x -= col.nx * col.overlap * aShare;
+          a.y -= col.ny * col.overlap * aShare;
+          b.x += col.nx * col.overlap * bShare;
+          b.y += col.ny * col.overlap * bShare;
+        }
+      }
+    }
+
+    // Projectiles
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      if (
+        p.x < CONFIG.ARENA_PADDING ||
+        p.x > CONFIG.ARENA_WIDTH - CONFIG.ARENA_PADDING ||
+        p.y < CONFIG.ARENA_PADDING ||
+        p.y > CONFIG.ARENA_HEIGHT - CONFIG.ARENA_PADDING
+      ) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      if (
+        !this.player.isInvulnerable &&
+        CollisionSystem.circleCircle(this.player.x, this.player.y, this.player.radius, p.x, p.y, p.radius)
+      ) {
+        this.projectiles.splice(i, 1);
+        this.damagePlayer(14, p.x, p.y);
+      }
+    }
+
+    // Pickups
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const pk = this.pickups[i];
+      pk.life -= dt;
+      pk.pulse += dt * 5;
+      if (pk.life <= 0) {
+        this.pickups.splice(i, 1);
+        continue;
+      }
+      if (
+        CollisionSystem.circleCircle(
+          this.player.x,
+          this.player.y,
+          this.player.radius + 6,
+          pk.x,
+          pk.y,
+          pk.radius
+        )
+      ) {
+        const healed = this.player.hp < this.player.maxHp;
+        if (healed) {
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 1);
+        }
+        this.player.overdrive = Math.min(100, this.player.overdrive + (healed ? 15 : 25));
+        this.score += healed ? 50 : 100;
+        this.sfx.pickup();
+        this.spawnParticles(pk.x, pk.y, CONFIG.COLORS.PICKUP, 10, 150);
+        this.spawnText(pk.x, pk.y - 10, healed ? '+1 LIFE' : '+25% OD', CONFIG.COLORS.PICKUP);
+        this.pickups.splice(i, 1);
+      }
+    }
+
+    // Visual effects
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.92;
+      pt.vy *= 0.92;
+      pt.life -= dt;
+      if (pt.life <= 0) this.particles.splice(i, 1);
+    }
+
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      r.life -= dt;
+      const progress = 1 - r.life / r.maxLife;
+      r.radius = 10 + (r.maxRadius - 10) * progress;
+      if (r.life <= 0) this.rings.splice(i, 1);
+    }
+
+    for (let i = this.texts.length - 1; i >= 0; i--) {
+      const t = this.texts[i];
+      t.y -= 34 * dt;
+      t.life -= dt;
+      if (t.life <= 0) this.texts.splice(i, 1);
+    }
+
+    for (let i = this.slashLines.length - 1; i >= 0; i--) {
+      this.slashLines[i].life -= dt;
+      if (this.slashLines[i].life <= 0) this.slashLines.splice(i, 1);
+    }
+
+    for (let i = this.deathEchoes.length - 1; i >= 0; i--) {
+      this.deathEchoes[i].life -= dt;
+      if (this.deathEchoes[i].life <= 0) this.deathEchoes.splice(i, 1);
+    }
+
+    this.updateHUD();
+  }
+
+  updateHUD() {
+    this.ui.score.textContent = this.score.toLocaleString();
+    this.ui.combo.textContent = `x${this.combo}`;
+    const comboPct = this.combo > 1 ? Math.max(0, (this.comboTimer / CONFIG.COMBO.DURATION) * 100) : 0;
+    this.ui.comboBar.style.width = `${comboPct}%`;
+    this.ui.wave.textContent = String(this.wave);
+
+    const remainingEnemies = this.enemies.length + this.spawns.length + this.waveQueue.length;
+    this.ui.enemies.textContent = `${remainingEnemies} LEFT`;
+
+    if (this.wave === 1) {
+      this.ui.time.textContent = 'TRAIN';
+    } else {
+      const mins = Math.floor(this.elapsed / 60);
+      const secs = Math.floor(this.elapsed % 60);
+      this.ui.time.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
+    }
+
+    const bestShown = Math.max(this.highScore, this.score);
+    this.ui.best.textContent = bestShown.toLocaleString();
+
+    const isLowHp = this.player.hp === 1;
+    this.ui.hpUnits.forEach((unit, idx) => {
+      unit.classList.toggle('active', idx < this.player.hp);
+      unit.classList.toggle('low', isLowHp && idx < this.player.hp);
+    });
+    this.ui.hpText.textContent = `${this.player.hp} / ${this.player.maxHp}`;
+
+    const dashReadyPct =
+      this.player.dashCooldown <= 0
+        ? 100
+        : (1 - this.player.dashCooldown / CONFIG.PLAYER.DASH_COOLDOWN) * 100;
+    this.ui.dashBar.style.width = `${dashReadyPct}%`;
+    this.ui.dashText.textContent = this.player.dashCooldown <= 0 ? 'READY' : `${this.player.dashCooldown.toFixed(1)}s`;
+
+    const odPct = Math.floor(this.player.overdrive);
+    this.ui.odBar.style.width = `${odPct}%`;
+    this.ui.odBar.classList.toggle('ready', odPct >= 100);
+    this.ui.odText.textContent = odPct >= 100 ? 'READY!' : `${odPct}%`;
+  }
+
+  createAmbientMotes(count) {
+    const motes = [];
+    const pad = CONFIG.ARENA_PADDING + 12;
+    for (let i = 0; i < count; i++) {
+      motes.push({
+        x: pad + Math.random() * (CONFIG.ARENA_WIDTH - pad * 2),
+        y: pad + Math.random() * (CONFIG.ARENA_HEIGHT - pad * 2),
+        vx: (Math.random() - 0.5) * 22,
+        vy: (Math.random() - 0.5) * 22,
+        r: 1 + Math.random() * 1.6,
+        alpha: 0.1 + Math.random() * 0.18,
+      });
+    }
+    return motes;
+  }
+
+  createArenaFloorCache() {
+    const off = document.createElement('canvas');
+    off.width = CONFIG.ARENA_WIDTH;
+    off.height = CONFIG.ARENA_HEIGHT;
+    const c = off.getContext('2d');
+
+    const w = CONFIG.ARENA_WIDTH;
+    const h = CONFIG.ARENA_HEIGHT;
+    const pad = CONFIG.ARENA_PADDING;
+    const innerW = w - pad * 2;
+    const innerH = h - pad * 2;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+
+    // Outer void frame
+    c.fillStyle = '#04070e';
+    c.fillRect(0, 0, w, h);
+
+    // Subtle diagonal hazard ticks in the outer frame
+    c.strokeStyle = 'rgba(0, 240, 255, 0.11)';
+    c.lineWidth = 2;
+    c.beginPath();
+    for (let i = -h; i < w + h; i += 24) {
