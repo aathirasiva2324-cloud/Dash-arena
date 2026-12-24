@@ -1708,3 +1708,203 @@ class DashArenaGame {
     this.combo = Math.min(CONFIG.COMBO.MAX_MULTIPLIER, this.combo + 1);
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
 
+    if (this.combo > prevCombo) {
+      this.ui.combo.classList.remove('combo-pop');
+      void this.ui.combo.offsetWidth;
+      this.ui.combo.classList.add('combo-pop');
+    }
+
+    if (!fromOverdrive) {
+      this.player.refundDash();
+      this.player.overdrive = Math.min(100, this.player.overdrive + (e.type === 'golem' ? 18 : 10));
+      this.player.dashKills += 1;
+      if (this.player.dashKills >= 2) {
+        const chainBonus = this.player.dashKills * 100;
+        this.score += chainBonus;
+        this.spawnParticles(this.player.x, this.player.y, '#ffb800', 14, 240);
+        this.spawnRing(this.player.x, this.player.y, 58, '#ffb800', 0.28);
+        this.spawnText(
+          this.player.x,
+          this.player.y - 26,
+          `CHAIN x${this.player.dashKills}! +${chainBonus}`,
+          '#ffb800',
+          1.22
+        );
+      }
+    }
+
+    if (this.combo === 3 || this.combo === 5 || this.combo === 8 || this.combo === 12) {
+      this.borderPulse = Math.max(this.borderPulse, 0.45);
+      this.spawnParticles(this.player.x, this.player.y, '#ffb800', 16, 260);
+      this.spawnText(this.player.x, this.player.y - 42, `COMBO x${this.combo}!`, '#ff2a85', 1.3);
+    }
+
+    this.sfx.shatter(this.combo);
+    this.shake = Math.max(this.shake, 5.5);
+    if (!fromOverdrive) {
+      this.hitStopTimer = 0.018;
+      this.slashLines.push({
+        x: e.x,
+        y: e.y,
+        dx: this.player.dashDirX,
+        dy: this.player.dashDirY,
+        len: e.radius * 2.8 + 26,
+        life: 0.18,
+        maxLife: 0.18,
+      });
+    }
+
+    // Enemy disappearance animation (imploding flash + outward shards)
+    this.deathEchoes.push({
+      x: e.x,
+      y: e.y,
+      radius: e.radius,
+      color: e.color,
+      angle: e.angle,
+      life: 0.24,
+      maxLife: 0.24,
+    });
+
+    this.spawnParticles(e.x, e.y, e.color, 20, 300);
+    this.spawnParticles(e.x, e.y, '#ffffff', 6, 200);
+    this.spawnRing(e.x, e.y, e.radius * 2.8, e.color, 0.26);
+
+    const popupText = prevCombo > 1 ? `+${points} (x${prevCombo})` : `+${points}`;
+    const popupColor = prevCombo >= 3 ? '#ffb800' : '#00f0ff';
+    this.spawnText(e.x, e.y - 10, popupText, popupColor, prevCombo >= 3 ? 1.15 : 1);
+
+    if (e.type === 'golem' || Math.random() < 0.22) {
+      this.pickups.push({
+        x: e.x,
+        y: e.y,
+        radius: 9,
+        life: 9.0,
+        pulse: 0,
+      });
+    }
+  }
+
+  damagePlayer(amount, sourceX, sourceY) {
+    if (this.player.isInvulnerable) return;
+
+    const prevHp = this.player.hp;
+    this.player.hp = Math.max(0, this.player.hp - 1);
+    this.player.invulnTimer = CONFIG.PLAYER.HIT_INVULN;
+    this.combo = 1;
+    this.comboTimer = 0;
+
+    // Trigger break animation on the lost health unit in HUD
+    const lostUnit = this.ui.hpUnits[this.player.hp];
+    if (lostUnit && prevHp > this.player.hp) {
+      lostUnit.classList.remove('damaged');
+      void lostUnit.offsetWidth;
+      lostUnit.classList.add('damaged');
+    }
+
+    const dx = this.player.x - sourceX;
+    const dy = this.player.y - sourceY;
+    const dist = Math.hypot(dx, dy) || 1;
+    this.player.vx = (dx / dist) * 340;
+    this.player.vy = (dy / dist) * 340;
+
+    this.sfx.hurt();
+    this.shake = Math.max(this.shake, 13);
+    this.damageFlashTimer = 0.32;
+    this.spawnRing(this.player.x, this.player.y, 68, '#ff3b5c', 0.3);
+    this.spawnParticles(this.player.x, this.player.y, '#ff3b5c', 18, 280);
+    this.spawnText(this.player.x, this.player.y - 14, '-1 LIFE', '#ff3b5c');
+
+    if (this.player.hp <= 0) {
+      this.endRun();
+    }
+  }
+
+  endRun() {
+    this.state = 'gameover';
+    if (this.score > this.highScore) {
+      this.highScore = this.score;
+      this.saveHighScore(this.highScore);
+    }
+
+    const mins = Math.floor(this.elapsed / 60);
+    const secs = Math.floor(this.elapsed % 60);
+    const timeStr = `${mins}:${String(secs).padStart(2, '0')}`;
+
+    this.ui.goScore.textContent = this.score.toLocaleString();
+    this.ui.goBest.textContent = this.highScore.toLocaleString();
+    this.ui.goWave.textContent = String(this.wave);
+    this.ui.goCombo.textContent = `x${this.maxCombo}`;
+    this.ui.goKills.textContent = String(this.kills);
+    this.ui.goTime.textContent = timeStr;
+    this.ui.best.textContent = this.highScore.toLocaleString();
+
+    this.syncOverlays();
+  }
+
+  update(dt) {
+    if (this.input.wasPressed('KeyM')) {
+      this.toggleMute();
+    }
+
+    if ((this.state === 'howto' || this.state === 'settings') && this.input.wasPressed('Escape')) {
+      this.returnToMainMenu();
+      return;
+    }
+
+    if (this.state !== 'paused') {
+      this.visualTime += dt;
+      if (this.borderPulse > 0) {
+        this.borderPulse = Math.max(0, this.borderPulse - dt * 2.2);
+      }
+      for (const m of this.ambientMotes) {
+        m.x += m.vx * dt;
+        m.y += m.vy * dt;
+        if (m.x < CONFIG.ARENA_PADDING) m.x = CONFIG.ARENA_WIDTH - CONFIG.ARENA_PADDING;
+        if (m.x > CONFIG.ARENA_WIDTH - CONFIG.ARENA_PADDING) m.x = CONFIG.ARENA_PADDING;
+        if (m.y < CONFIG.ARENA_PADDING) m.y = CONFIG.ARENA_HEIGHT - CONFIG.ARENA_PADDING;
+        if (m.y > CONFIG.ARENA_HEIGHT - CONFIG.ARENA_PADDING) m.y = CONFIG.ARENA_PADDING;
+      }
+    }
+
+    if (this.state === 'start') {
+      if (this.input.anyPressed(['Enter', 'Space'])) {
+        this.showLevelIntro(this.selectedLevel, true);
+      }
+      return;
+    }
+
+    if (this.state === 'level_intro') {
+      if (this.input.anyPressed(['Enter', 'Space'])) {
+        this.deployPendingLevel();
+      }
+      return;
+    }
+
+    if (this.state === 'level_complete') {
+      // Keep victory celebration particles & rings animating behind the modal
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= 0.94;
+        pt.vy *= 0.94;
+        pt.life -= dt;
+        if (pt.life <= 0) this.particles.splice(i, 1);
+      }
+      for (let i = this.rings.length - 1; i >= 0; i--) {
+        const r = this.rings[i];
+        r.life -= dt;
+        r.radius = 10 + (r.maxRadius - 10) * (1 - r.life / r.maxLife);
+        if (r.life <= 0) this.rings.splice(i, 1);
+      }
+      if (this.input.anyPressed(['Enter', 'Space'])) {
+        this.advanceFromLevelComplete();
+      }
+      return;
+    }
+
+    if (this.state === 'gameover') {
+      if (this.input.anyPressed(['Enter', 'KeyR'])) {
+        this.showLevelIntro(this.selectedLevel, true);
+      }
+      return;
