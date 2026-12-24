@@ -288,3 +288,133 @@ body {
 /* Stage & Canvas */
 #stage {
   position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #05080f;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.75);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Overlays */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(5, 8, 15, 0.78);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  pointer-events: none;
+  overflow-y: auto;
+  transition: opacity 0.25s ease;
+}
+
+.menu-overlay {
+  overflow: hidden;
+}
+
+.menu-neon-bg {
+  position: absolute;
+  inset: -40%;
+  background:
+    radial-gradient(circle at 30% 35%, rgba(0, 240, 255, 0.16), transparent 42%),
+    radial-gradient(circle at 72% 65%, rgba(255, 42, 133, 0.14), transparent 44%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(0, 240, 255, 0.03) 0 1px,
+      transparent 1px 60px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(0, 240, 255, 0.03) 0 1px,
+      transparent 1px 60px
+    );
+  animation: menuDrift 14s linear infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes menuDrift {
+  0% { transform: translate3d(-2%, -2%, 0) scale(1); }
+  100% { transform: translate3d(2%, 2%, 0) scale(1.04); }
+}
+
+.menu-panel {
+  position: relative;
+  z-index: 1;
+}
+
+.overlay.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.panel {
+  width: min(640px, 100%);
+  padding: 30px 32px;
+  background: var(--bg-panel);
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  border-radius: 14px;
+  text-align: center;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7), 0 0 35px rgba(0, 240, 255, 0.08);
+  transform: translateY(14px) scale(0.97);
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.overlay.active .panel {
+  transform: translateY(0) scale(1);
+}
+
+.panel.compact {
+  width: min(420px, 100%);
+}
+
+.badge {
+  display: inline-block;
+  padding: 4px 12px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--cyan);
+  background: rgba(0, 240, 255, 0.12);
+  border: 1px solid rgba(0, 240, 255, 0.35);
+}
+
+.badge.danger {
+  color: var(--danger);
+  background: rgba(255, 59, 92, 0.14);
+  border-color: rgba(255, 59, 92, 0.4);
+}
+
+.badge.success {
+  color: var(--green);
+  background: rgba(0, 255, 157, 0.14);
+  border-color: rgba(0, 255, 157, 0.45);
+}
+
+.level-select-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.level-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
