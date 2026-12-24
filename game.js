@@ -2838,3 +2838,102 @@ class DashArenaGame {
 
     // Floating score / combo popups with pop animation
     ctx.font = 'bold 14px Consolas, monospace';
+    ctx.textAlign = 'center';
+    for (const t of this.texts) {
+      const lifeRatio = Math.max(0, t.life / t.maxLife);
+      const pop = (t.scale || 1) * (1 + Math.max(0, lifeRatio - 0.75) * 0.9);
+      ctx.save();
+      ctx.globalAlpha = lifeRatio;
+      ctx.translate(t.x, t.y);
+      ctx.scale(pop, pop);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, 0, 0);
+      ctx.restore();
+    }
+
+    // Damage screen flash vignette
+    if (this.damageFlashTimer > 0) {
+      const alpha = (this.damageFlashTimer / 0.32) * 0.38;
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 42, 85, ${alpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, CONFIG.ARENA_WIDTH, CONFIG.ARENA_HEIGHT);
+
+      ctx.strokeStyle = `rgba(255, 59, 92, ${(alpha * 2.2).toFixed(3)})`;
+      ctx.lineWidth = 14;
+      ctx.strokeRect(
+        CONFIG.ARENA_PADDING,
+        CONFIG.ARENA_PADDING,
+        CONFIG.ARENA_WIDTH - CONFIG.ARENA_PADDING * 2,
+        CONFIG.ARENA_HEIGHT - CONFIG.ARENA_PADDING * 2
+      );
+      ctx.restore();
+    }
+
+    // Level 1 Training Instructions (non-intrusive top banner)
+    if (this.wave === 1 && this.state === 'playing') {
+      const remaining = this.enemies.length + this.spawns.length + this.waveQueue.length;
+      let tip = `DASH THROUGH DRONES TO ELIMINATE (${remaining} LEFT) — CHAIN DASHES FOR COMBO`;
+      if (!this.tutorialMoved) {
+        tip = 'STEP 1: MOVE AROUND WITH [WASD] OR [ARROW KEYS]';
+      } else if (!this.tutorialDashed) {
+        tip = 'STEP 2: PRESS [SPACE] OR [SHIFT] TO PERFORM A KINETIC DASH';
+      }
+
+      ctx.save();
+      ctx.font = '700 14px Consolas, monospace';
+      ctx.textAlign = 'center';
+      const boxW = Math.min(CONFIG.ARENA_WIDTH - 120, ctx.measureText(tip).width + 36);
+      const boxX = (CONFIG.ARENA_WIDTH - boxW) * 0.5;
+      ctx.fillStyle = 'rgba(8, 14, 28, 0.84)';
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(boxX, 42, boxW, 30);
+      ctx.strokeRect(boxX, 42, boxW, 30);
+      ctx.fillStyle = '#e6f1ff';
+      ctx.fillText(tip, CONFIG.ARENA_WIDTH * 0.5, 62);
+      ctx.restore();
+    }
+
+    // Level deploy transition sweep animation
+    if (this.transitionTimer > 0) {
+      const ratio = this.transitionTimer / 0.55;
+      ctx.save();
+      ctx.fillStyle = `rgba(0, 240, 255, ${(ratio * 0.25).toFixed(3)})`;
+      ctx.fillRect(0, 0, CONFIG.ARENA_WIDTH, CONFIG.ARENA_HEIGHT);
+      ctx.strokeStyle = `rgba(0, 240, 255, ${(ratio * 0.85).toFixed(3)})`;
+      ctx.lineWidth = 4;
+      const sweepR = (1 - ratio) * CONFIG.ARENA_WIDTH * 0.65;
+      ctx.beginPath();
+      ctx.arc(CONFIG.ARENA_WIDTH * 0.5, CONFIG.ARENA_HEIGHT * 0.5, sweepR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Wave banner
+    if (this.waveBannerTimer > 0 && this.state === 'playing') {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, this.waveBannerTimer);
+      ctx.font = '800 32px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#00f0ff';
+      const bannerText = this.wave === 1 ? 'LEVEL 1: TRAINING ARENA' : `WAVE ${this.wave}`;
+      ctx.fillText(bannerText, CONFIG.ARENA_WIDTH * 0.5, 108);
+      ctx.restore();
+    }
+  }
+
+  loop(now) {
+    const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+    this.lastTime = now;
+
+    this.update(dt);
+    this.render();
+    this.input.endFrame();
+
+    requestAnimationFrame((t) => this.loop(t));
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  new DashArenaGame();
+});
