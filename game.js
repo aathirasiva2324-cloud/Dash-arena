@@ -2538,3 +2538,163 @@ class DashArenaGame {
     ctx.setTransform(
       this.dpr * this.renderScale,
       0,
+      0,
+      this.dpr * this.renderScale,
+      (this.offsetX + shakeX) * this.dpr,
+      (this.offsetY + shakeY) * this.dpr
+    );
+
+    // Cached dark futuristic 2D floor
+    ctx.drawImage(this.floorCanvas, 0, 0);
+
+    // Dynamic floor energy effects
+    this.renderArenaEnergy(ctx);
+
+    // Glowing arena boundaries & corner pylons
+    this.renderArenaBorders(ctx);
+
+    // Moving obstacles & rotating blockers (Level 2+)
+    for (const ob of this.obstacles) {
+      // Visible rail track so path is 100% readable (horizontal or vertical)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 184, 0, 0.22)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      if (ob.axis === 'y') {
+        ctx.moveTo(ob.baseX, ob.baseY - ob.range - ob.halfLen);
+        ctx.lineTo(ob.baseX, ob.baseY + ob.range + ob.halfLen);
+      } else {
+        ctx.moveTo(ob.baseX - ob.range - ob.halfLen, ob.baseY);
+        ctx.lineTo(ob.baseX + ob.range + ob.halfLen, ob.baseY);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(255, 42, 133, 0.35)';
+      ctx.lineWidth = ob.halfThick * 2 + 6;
+      ctx.beginPath();
+      ctx.moveTo(ob.x1, ob.y1);
+      ctx.lineTo(ob.x2, ob.y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ff2a85';
+      ctx.lineWidth = ob.halfThick * 2;
+      ctx.beginPath();
+      ctx.moveTo(ob.x1, ob.y1);
+      ctx.lineTo(ob.x2, ob.y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(ob.x1, ob.y1);
+      ctx.lineTo(ob.x2, ob.y2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const rot of this.rotators) {
+      // Sweep radius warning ring
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 184, 0, 0.14)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.arc(rot.x, rot.y, rot.armLen, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let a = 0; a < rot.arms; a++) {
+        const theta = rot.angle + (Math.PI * 2 * a) / rot.arms;
+        const x2 = rot.x + Math.cos(theta) * rot.armLen;
+        const y2 = rot.y + Math.sin(theta) * rot.armLen;
+
+        ctx.strokeStyle = 'rgba(255, 184, 0, 0.32)';
+        ctx.lineWidth = rot.halfThick * 2 + 6;
+        ctx.beginPath();
+        ctx.moveTo(rot.x, rot.y);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffb800';
+        ctx.lineWidth = rot.halfThick * 2;
+        ctx.beginPath();
+        ctx.moveTo(rot.x, rot.y);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(rot.x, rot.y);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+
+      // Central hub
+      ctx.fillStyle = '#ffb800';
+      ctx.beginPath();
+      ctx.arc(rot.x, rot.y, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#080c16';
+      ctx.beginPath();
+      ctx.arc(rot.x, rot.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Temporary blocking walls (warning dashed line -> solid glowing barrier)
+    for (const tw of this.tempWalls) {
+      if (tw.isWarning) {
+        const blink = 0.4 + Math.abs(Math.sin(this.visualTime * 12)) * 0.5;
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 184, 0, ${blink.toFixed(2)})`;
+        ctx.lineWidth = 4;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(tw.x1, tw.y1);
+        ctx.lineTo(tw.x2, tw.y2);
+        ctx.stroke();
+
+        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffb800';
+        ctx.fillText('! WALL !', tw.x1, tw.y1 - 10);
+        ctx.restore();
+      } else if (tw.isActive) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.32)';
+        ctx.lineWidth = tw.halfThick * 2 + 6;
+        ctx.beginPath();
+        ctx.moveTo(tw.x1, tw.y1);
+        ctx.lineTo(tw.x2, tw.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#00f0ff';
+        ctx.lineWidth = tw.halfThick * 2;
+        ctx.beginPath();
+        ctx.moveTo(tw.x1, tw.y1);
+        ctx.lineTo(tw.x2, tw.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(tw.x1, tw.y1);
+        ctx.lineTo(tw.x2, tw.y2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Color-coded spawn telegraphs with special enemy warning indicators
+    const specialLabels = {
+      dart: 'INTERCEPTOR',
+      golem: 'BLOCKER',
+      sentinel: 'SENTINEL',
