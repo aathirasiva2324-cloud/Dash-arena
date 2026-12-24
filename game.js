@@ -658,3 +658,223 @@ class Player {
     ctx.lineTo(-this.radius * 0.38, -this.radius * 0.32);
     ctx.lineTo(-this.radius * 0.55, 0);
     ctx.lineTo(-this.radius * 0.38, this.radius * 0.32);
+    ctx.lineTo(-this.radius + 2 - wingSweep, this.radius * 0.88);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Wing accent fins
+    ctx.strokeStyle = '#c4fcff';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(this.radius * 0.45, 0);
+    ctx.lineTo(-this.radius * 0.55, -this.radius * 0.5);
+    ctx.moveTo(this.radius * 0.45, 0);
+    ctx.lineTo(-this.radius * 0.55, this.radius * 0.5);
+    ctx.stroke();
+
+    // Dark cockpit visor for sharp silhouette contrast
+    ctx.fillStyle = '#061428';
+    ctx.beginPath();
+    ctx.ellipse(3, 0, 5.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing reactor core
+    ctx.fillStyle = CONFIG.COLORS.PLAYER_CORE;
+    ctx.beginPath();
+    ctx.arc(2, 0, 2.5 + idlePulse * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+let nextEnemyId = 1;
+
+class Enemy {
+  constructor(type, x, y, wave) {
+    this.id = nextEnemyId++;
+    this.type = type;
+    this.x = x;
+    this.y = y;
+    this.vx = 0;
+    this.vy = 0;
+    this.angle = 0;
+    this.animTime = Math.random() * 6.28;
+    this.hitFlash = 0;
+    this.mass = 1;
+
+    const waveBoost = 1 + (wave - 1) * 0.085;
+
+    if (type === 'drone') {
+      // Basic chaser: slow in Level 1 training, steady in Wave 2+
+      this.radius = 14;
+      this.hp = 1;
+      this.maxHp = 1;
+      this.speed = wave === 1 ? 92 : 148 * waveBoost;
+      this.damage = 16;
+      this.score = 100;
+      this.color = CONFIG.COLORS.DRONE;
+    } else if (type === 'dart') {
+      // Faster interceptor: leads player velocity & telegraphs lunges
+      this.radius = 12;
+      this.hp = 1;
+      this.maxHp = 1;
+      this.speed = 195 * waveBoost;
+      this.damage = 20;
+      this.score = 150;
+      this.color = CONFIG.COLORS.DART;
+      this.state = 'intercept';
+      this.stateTimer = 1.0 + Math.random() * 0.7;
+      this.lungeX = 0;
+      this.lungeY = 0;
+    } else if (type === 'golem') {
+      // Slower armored blocker: heavy mass, blocks movement paths
+      this.radius = 26;
+      this.hp = 3;
+      this.maxHp = 3;
+      this.mass = 4;
+      this.speed = 84 * Math.min(waveBoost, 1.4);
+      this.damage = 24;
+      this.score = 280;
+      this.color = CONFIG.COLORS.GOLEM;
+    } else if (type === 'sentinel') {
+      // Ranged orbiter: strafes at range and fires readable bolts
+      this.radius = 16;
+      this.hp = 1;
+      this.maxHp = 1;
+      this.speed = 125 * waveBoost;
+      this.damage = 15;
+      this.score = 190;
+      this.color = CONFIG.COLORS.SENTINEL;
+      this.fireTimer = 1.4 + Math.random() * 1.0;
+      this.strafeDir = Math.random() < 0.5 ? 1 : -1;
+    }
+  }
+
+  update(dt, player, game) {
+    this.animTime += dt;
+    if (this.hitFlash > 0) this.hitFlash -= dt;
+
+    const dx = player.x - this.x;
+    const dy = player.y - this.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = dx / dist;
+    const ny = dy / dist;
+
+    if (this.type === 'drone' || this.type === 'golem') {
+      this.vx = nx * this.speed;
+      this.vy = ny * this.speed;
+      this.angle = Math.atan2(ny, nx);
+    } else if (this.type === 'dart') {
+      this.stateTimer -= dt;
+      // Predictive interception point based on player velocity
+      const leadTime = Math.min(0.55, dist / 520);
+      const aimX = player.x + player.vx * leadTime - this.x;
+      const aimY = player.y + player.vy * leadTime - this.y;
+      const aimDist = Math.hypot(aimX, aimY) || 1;
+      const ix = aimX / aimDist;
+      const iy = aimY / aimDist;
+
+      if (this.state === 'intercept') {
+        this.vx = ix * this.speed;
+        this.vy = iy * this.speed;
+        this.angle = Math.atan2(iy, ix);
+        if (this.stateTimer <= 0 && dist < 350) {
+          this.state = 'telegraph';
+          this.stateTimer = 0.45;
+          this.lungeX = ix;
+          this.lungeY = iy;
+          this.vx = 0;
+          this.vy = 0;
+        }
+      } else if (this.state === 'telegraph') {
+        this.vx = 0;
+        this.vy = 0;
+        this.angle = Math.atan2(this.lungeY, this.lungeX);
+        if (this.stateTimer <= 0) {
+          this.state = 'lunge';
+          this.stateTimer = 0.32;
+          this.vx = this.lungeX * 500;
+          this.vy = this.lungeY * 500;
+        }
+      } else if (this.state === 'lunge') {
+        if (this.stateTimer <= 0) {
+          this.state = 'intercept';
+          this.stateTimer = 1.25 + Math.random() * 0.65;
+        }
+      }
+    } else if (this.type === 'sentinel') {
+      const preferred = 270;
+      let radial = 0;
+      if (dist > preferred + 40) radial = 1;
+      else if (dist < preferred - 40) radial = -0.8;
+
+      const tx = -ny * this.strafeDir;
+      const ty = nx * this.strafeDir;
+
+      this.vx = (nx * radial + tx * 0.85) * this.speed;
+      this.vy = (ny * radial + ty * 0.85) * this.speed;
+      this.angle = Math.atan2(ny, nx);
+
+      this.fireTimer -= dt;
+      if (this.fireTimer <= 0) {
+        this.fireTimer = Math.max(1.15, 2.2 - game.wave * 0.07);
+        const baseAngle = Math.atan2(ny, nx);
+        if (game.wave >= 2) {
+          // Level 2+ twin-bolt spread pattern
+          for (const offset of [-0.16, 0.16]) {
+            const a = baseAngle + offset;
+            game.spawnProjectile(
+              this.x + Math.cos(a) * 18,
+              this.y + Math.sin(a) * 18,
+              Math.cos(a) * 285,
+              Math.sin(a) * 285
+            );
+          }
+        } else {
+          game.spawnProjectile(this.x + nx * 18, this.y + ny * 18, nx * 270, ny * 270);
+        }
+      }
+    }
+
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+  }
+
+  draw(ctx) {
+    const pulse = Math.sin(this.animTime * 6);
+    ctx.save();
+    ctx.translate(this.x, this.y);
+
+    // Readable lunge telegraph: shrinking lock ring + dashed aim line
+    if (this.type === 'dart' && this.state === 'telegraph') {
+      const ratio = this.stateTimer / 0.45;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 184, 0, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(this.lungeX * 150, this.lungeY * 150);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(255, 184, 0, 0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius + 12 * ratio, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Subtle dark halo for instant readability over neon floor patterns
+    ctx.fillStyle = 'rgba(4, 7, 15, 0.74)';
+    ctx.beginPath();
+    ctx.arc(0, 0, this.radius + 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.rotate(this.angle);
+    const fill = this.hitFlash > 0 ? '#ffffff' : this.color;
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
