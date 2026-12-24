@@ -1258,3 +1258,233 @@ class DashArenaGame {
     this.syncOverlays();
     this.startWave(this.pendingLevel);
     this.updateHUD();
+  }
+
+  returnToMainMenu() {
+    this.state = 'start';
+    this.ui.btnPause.textContent = 'PAUSE';
+    this.syncLevelSelectUI();
+    this.syncOverlays();
+  }
+
+  spawnVictoryCelebration() {
+    const colors = ['#00ff9d', '#00f0ff', '#ffb800', '#ff2a85'];
+    for (let i = 0; i < 4; i++) {
+      const fx = 220 + Math.random() * (CONFIG.ARENA_WIDTH - 440);
+      const fy = 150 + Math.random() * (CONFIG.ARENA_HEIGHT - 300);
+      const c = colors[i % colors.length];
+      this.spawnParticles(fx, fy, c, 24, 300);
+      this.spawnRing(fx, fy, 110, c, 0.45);
+    }
+  }
+
+  completeLevel(levelNum) {
+    this.completedLevel = levelNum;
+    if (levelNum === 1 && this.unlockedLevel < 2) {
+      this.unlockedLevel = 2;
+      this.saveUnlockedLevel(2);
+      this.syncLevelSelectUI();
+    }
+
+    if (this.score > this.highScore) {
+      this.highScore = this.score;
+      this.saveHighScore(this.highScore);
+    }
+
+    if (levelNum === 1) {
+      this.ui.lcBadge.textContent = 'LEVEL 1 CLEARED';
+      this.ui.lcTitle.textContent = 'TRAINING COMPLETE';
+      this.ui.lcSubtitle.textContent = 'Level 2: Neon Gauntlet is now unlocked and saved!';
+      this.ui.btnNextLevel.textContent = 'NEXT: LEVEL 2 [ENTER]';
+    } else {
+      this.ui.lcBadge.textContent = 'LEVEL 2 CLEARED';
+      this.ui.lcTitle.textContent = 'NEON GAUNTLET CONQUERED';
+      this.ui.lcSubtitle.textContent = 'All core levels completed! Continue into Endless Survival or replay.';
+      this.ui.btnNextLevel.textContent = 'ENDLESS WAVE 3 [ENTER]';
+    }
+
+    const mins = Math.floor(this.elapsed / 60);
+    const secs = Math.floor(this.elapsed % 60);
+    this.ui.lcScore.textContent = this.score.toLocaleString();
+    this.ui.lcTime.textContent = levelNum === 1 ? 'TRAINING' : `${mins}:${String(secs).padStart(2, '0')}`;
+    this.ui.lcCombo.textContent = `x${this.maxCombo}`;
+    this.ui.lcKills.textContent = String(this.kills);
+
+    this.spawnVictoryCelebration();
+    this.state = 'level_complete';
+    this.syncOverlays();
+  }
+
+  advanceFromLevelComplete() {
+    const nextWave = this.completedLevel + 1;
+    if (nextWave === 2) {
+      this.selectedLevel = 2;
+      this.syncLevelSelectUI();
+    }
+    // Reset player position to center & restore integrity for next level
+    this.player.x = CONFIG.ARENA_WIDTH * 0.5;
+    this.player.y = CONFIG.ARENA_HEIGHT * 0.5;
+    this.player.vx = 0;
+    this.player.vy = 0;
+    this.player.hp = this.player.maxHp;
+    this.projectiles = [];
+    this.pickups = [];
+    this.showLevelIntro(nextWave, false);
+  }
+
+  startNewRun() {
+    this.showLevelIntro(this.selectedLevel, true);
+  }
+
+  restartCurrentLevel() {
+    const levelToStart =
+      this.state === 'paused' || this.state === 'gameover'
+        ? (this.wave <= 2 ? this.wave : 2)
+        : this.selectedLevel;
+    this.resetRunState();
+    this.state = 'playing';
+    this.transitionTimer = 0.55;
+    this.lastTime = performance.now();
+    this.ui.btnPause.textContent = 'PAUSE';
+    this.syncOverlays();
+    this.startWave(levelToStart);
+    this.updateHUD();
+  }
+
+  togglePause() {
+    if (this.state === 'playing') {
+      this.state = 'paused';
+      this.input.down.clear();
+      this.ui.btnPause.textContent = 'RESUME';
+      this.syncOverlays();
+    } else if (this.state === 'paused') {
+      this.state = 'playing';
+      this.input.down.clear();
+      this.lastTime = performance.now();
+      this.ui.btnPause.textContent = 'PAUSE';
+      this.syncOverlays();
+    }
+  }
+
+  toggleMute() {
+    this.sfx.muted = !this.sfx.muted;
+    const on = !this.sfx.muted;
+    this.ui.btnMute.textContent = on ? 'SFX: ON' : 'SFX: OFF';
+    this.ui.btnMute.classList.toggle('muted', !on);
+    this.ui.btnMenuSound.textContent = on ? 'SOUND: ON' : 'SOUND: OFF';
+    this.ui.btnSetSfx.textContent = on ? 'ON' : 'OFF';
+    this.ui.btnSetSfx.classList.toggle('muted', !on);
+  }
+
+  toggleScreenShake() {
+    this.screenShakeEnabled = !this.screenShakeEnabled;
+    this.ui.btnSetShake.textContent = this.screenShakeEnabled ? 'ON' : 'OFF';
+    this.ui.btnSetShake.classList.toggle('muted', !this.screenShakeEnabled);
+    if (!this.screenShakeEnabled) this.shake = 0;
+  }
+
+  resetSavedProgress() {
+    this.highScore = 0;
+    this.unlockedLevel = 1;
+    this.selectedLevel = 1;
+    this.saveHighScore(0);
+    this.saveUnlockedLevel(1);
+    this.ui.best.textContent = '0';
+    this.syncLevelSelectUI();
+  }
+
+  syncOverlays() {
+    this.ui.overlayStart.classList.toggle('active', this.state === 'start');
+    this.ui.overlayHowto.classList.toggle('active', this.state === 'howto');
+    this.ui.overlaySettings.classList.toggle('active', this.state === 'settings');
+    this.ui.overlayLevelIntro.classList.toggle('active', this.state === 'level_intro');
+    this.ui.overlayLevelComplete.classList.toggle('active', this.state === 'level_complete');
+    this.ui.overlayPause.classList.toggle('active', this.state === 'paused');
+    this.ui.overlayGameOver.classList.toggle('active', this.state === 'gameover');
+  }
+
+  getArenaPadding() {
+    if (this.wave <= 1) return CONFIG.ARENA_PADDING;
+    if (this.wave === 2) return 68;
+    return 78;
+  }
+
+  setupArenaHazards(waveNum) {
+    this.obstacles = [];
+    this.rotators = [];
+    this.tempWalls = [];
+    if (waveNum < 2) return;
+
+    const cx = CONFIG.ARENA_WIDTH * 0.5;
+    const cy = CONFIG.ARENA_HEIGHT * 0.5;
+
+    // Vertical & horizontal moving laser-shield barriers
+    const moveSpeed = 1.45 + (waveNum - 2) * 0.15;
+    this.obstacles.push(
+      {
+        baseX: 300,
+        baseY: cy,
+        axis: 'y',
+        range: 130,
+        speed: moveSpeed,
+        phase: 0,
+        halfLen: 52,
+        halfThick: 8,
+        x1: 300,
+        y1: cy - 52,
+        x2: 300,
+        y2: cy + 52,
+      },
+      {
+        baseX: CONFIG.ARENA_WIDTH - 300,
+        baseY: cy,
+        axis: 'y',
+        range: 130,
+        speed: moveSpeed,
+        phase: Math.PI,
+        halfLen: 52,
+        halfThick: 8,
+        x1: CONFIG.ARENA_WIDTH - 300,
+        y1: cy - 52,
+        x2: CONFIG.ARENA_WIDTH - 300,
+        y2: cy + 52,
+      },
+      {
+        baseX: cx,
+        baseY: 185,
+        axis: 'x',
+        range: 185,
+        speed: moveSpeed * 0.9,
+        phase: 0.5,
+        halfLen: 56,
+        halfThick: 8,
+        x1: cx - 56,
+        y1: 185,
+        x2: cx + 56,
+        y2: 185,
+      },
+      {
+        baseX: cx,
+        baseY: CONFIG.ARENA_HEIGHT - 185,
+        axis: 'x',
+        range: 185,
+        speed: moveSpeed * 0.9,
+        phase: Math.PI + 0.5,
+        halfLen: 56,
+        halfThick: 8,
+        x1: cx - 56,
+        y1: CONFIG.ARENA_HEIGHT - 185,
+        x2: cx + 56,
+        y2: CONFIG.ARENA_HEIGHT - 185,
+      }
+    );
+
+    // Central rotating energy blocker
+    this.rotators.push({
+      x: cx,
+      y: cy,
+      angle: 0,
+      angVel: 0.85 + Math.min(0.45, (waveNum - 2) * 0.12),
+      armLen: 112,
+      halfThick: 8,
+      arms: waveNum >= 3 ? 4 : 2,
